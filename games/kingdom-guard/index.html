@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kingdom Guard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="menu">
+    <div class="menu-inner">
+      <h1 class="logo">Kingdom Guard</h1>
+      <p class="tagline">Defend the realm across ten lands. Clear a land to unlock the next one and a new tower.</p>
+      <div id="towerRoster"></div>
+      <div id="mapGrid"></div>
+      <div class="menu-foot">
+        <span id="menuProgress"></span>
+        <button id="btnResetProgress">Reset progress</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <header id="topbar">
+      <button id="btnMenu" title="Menu">&#9776; Menu</button>
+      <div class="stat mapname"><span id="mapName"></span></div>
+      <div class="stat gold" title="Gold"><span class="ico">&#9679;</span><span id="goldVal">0</span></div>
+      <div class="stat lives" title="Lives"><span class="ico">&#9829;</span><span id="livesVal">0</span></div>
+      <div class="stat wave" title="Wave"><span class="lbl">Wave</span><span id="waveVal">0</span></div>
+      <div class="spacer"></div>
+      <button id="btnWave" class="primary" title="Space">Start Wave 1</button>
+      <button id="btnAuto" title="Auto-start next wave (A)">Auto</button>
+      <button id="btnSpeed" title="Game speed (F)">1×</button>
+      <button id="btnPause" title="Pause (P)">Pause</button>
+      <button id="btnMute" title="Mute (M)">Sound: On</button>
+    </header>
+
+    <main>
+      <div id="stage">
+        <canvas id="game"></canvas>
+        <div id="overlay" class="hidden">
+          <div class="panel">
+            <h2 id="overlayTitle"></h2>
+            <div id="overlayText"></div>
+            <div id="overlayButtons"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside id="side">
+        <h3>Towers</h3>
+        <div id="shop"></div>
+
+        <div id="info">
+          <h3 id="infoTitle"></h3>
+          <p id="infoSub"></p>
+          <ul id="infoStats"></ul>
+          <div id="infoActions">
+            <button id="btnTarget" title="Targeting (T)">Target: First</button>
+            <button id="btnUpgrade" class="primary" title="Upgrade (U)">Upgrade</button>
+            <button id="btnSell" class="danger" title="Sell (X)">Sell</button>
+          </div>
+          <div id="specChoice" class="hidden">
+            <div class="spec-title">Choose a branch</div>
+            <button id="btnSpecA" class="spec spec-a"><b></b><span></span></button>
+            <button id="btnSpecB" class="spec spec-b"><b></b><span></span></button>
+            <button id="btnSpecC" class="spec spec-c"><b></b><span></span></button>
+          </div>
+        </div>
+
+        <div id="dmgPanel">
+          <h3>Damage dealt <span class="dm-total" id="dmgTotal"></span></h3>
+          <div id="dmgMeter"></div>
+        </div>
+
+        <div id="nextWave"></div>
+
+        <details id="help">
+          <summary>Controls</summary>
+          <ul>
+            <li><b>1–9, 0, -</b> choose tower, click ground to build</li>
+            <li><b>Shift+click</b> build several in a row</li>
+            <li><b>Right-click / Esc</b> cancel</li>
+            <li><b>Space</b> next wave (early call = bonus gold)</li>
+            <li><b>U</b> upgrade · <b>X</b> sell · <b>T</b> targeting</li>
+            <li><b>F</b> speed · <b>P</b> pause · <b>A</b> auto-wave</li>
+            <li><b>M</b> mute · click a row in Damage dealt to select that tower</li>
+          </ul>
+        </details>
+      </aside>
+    </main>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
