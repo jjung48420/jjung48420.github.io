@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zombie Survivor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" hidden>
+    <div id="vignette"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div id="hitmarker"></div>
+
+    <div class="hud-box top-left">
+      <div class="round"><span class="lbl">ROUND</span> <span id="hudRound">1</span></div>
+      <div class="left"><span id="hudLeft">0</span> zombies left</div>
+    </div>
+
+    <div class="hud-box bottom-left">
+      <div class="money">$<span id="hudMoney">0</span></div>
+      <div class="hpbar"><div id="hudHpFill"></div><span id="hudHp">100</span></div>
+    </div>
+
+    <div class="hud-box bottom-right">
+      <div class="weapon" id="hudWeapon"></div>
+      <div class="ammo"><span id="hudMag">0</span><span class="sep">/</span><span id="hudRes">0</span></div>
+      <div class="slots" id="hudSlots"></div>
+    </div>
+
+    <div id="prompt"></div>
+    <div id="toast"></div>
+    <div id="banner"></div>
+  </div>
+
+  <!-- ============ MENU ============ -->
+  <section id="menu">
+    <div class="panel">
+      <a class="back" href="../../#games">&larr; Back to site</a>
+      <h1 class="logo">ZOMBIE <span>SURVIVOR</span></h1>
+      <p class="tagline">Hold the house. Fix the windows. Survive as many rounds as you can.</p>
+
+      <p id="loadError" hidden style="color:#e2584e;font-weight:700">Could not load the 3D engine. Check your internet connection and reload the page.</p>
+      <div class="menu-row">
+        <button id="btnPlay" class="big">PLAY</button>
+        <div class="bank">
+          <div><span class="lbl">Gold</span> <b id="menuGold">0</b></div>
+          <div><span class="lbl">Best round</span> <b id="menuBest">0</b></div>
+        </div>
+      </div>
+      <div id="startFrom"></div>
+
+      <h2>Loadout <small>— click to equip, buy or upgrade with gold (1 gold per zombie killed)</small></h2>
+      <div id="armory"></div>
+
+      <h2>Controls</h2>
+      <ul class="controls">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
+        <li><kbd>Shift</kbd> sprint</li>
+        <li><kbd>Space</kbd> jump</li>
+        <li><kbd>Mouse</kbd> aim, <kbd>LMB</kbd> shoot, <kbd>RMB</kbd> zoom</li>
+        <li><kbd>R</kbd> reload</li>
+        <li><kbd>1</kbd> primary, <kbd>2</kbd> pistol, <kbd>3</kbd> melee (or <kbd>Q</kbd> / wheel)</li>
+        <li><kbd>V</kbd> quick melee</li>
+        <li><kbd>F</kbd> repair window (hold) / buy</li>
+        <li><kbd>Esc</kbd> pause</li>
+      </ul>
+      <h2>Settings</h2>
+      <div class="settings"></div>
+    </div>
+  </section>
+
+  <!-- ============ PAUSE ============ -->
+  <div id="pause" class="overlay" hidden>
+    <div class="panel small">
+      <h1 class="logo">PAUSED</h1>
+      <div class="settings"></div>
+      <button id="btnResume" class="big">RESUME</button>
+      <button id="btnQuit">End run</button>
+    </div>
+  </div>
+
+  <!-- ============ GAME OVER ============ -->
+  <div id="over" class="overlay" hidden>
+    <div class="panel small">
+      <h1 class="logo">YOU <span>DIED</span></h1>
+      <p class="result">You survived <b id="overRound">0</b> <span id="overRoundLbl">rounds</span></p>
+      <ul class="stats">
+        <li><span>Kills</span><b id="overKills">0</b></li>
+        <li><span>Headshots</span><b id="overHeads">0</b></li>
+        <li><span>Gold earned</span><b id="overGold" class="gold">0</b></li>
+      </ul>
+      <button id="btnAgain" class="big">PLAY AGAIN</button>
+      <button id="btnToMenu">Loadout / Menu</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
