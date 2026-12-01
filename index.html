@@ -89,6 +89,18 @@
     .pub > a { flex: none; line-height: 0; }
     .pubs .pub-note { color: var(--muted); font-size: 13px; margin-top: 4px; }
 
+    .games { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    .game-card {
+      display: block; height: 100%; padding: 16px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); color: var(--text); transition: border-color .15s, transform .15s;
+    }
+    .game-card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
+    .game-card p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .game-play {
+      display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 500;
+      background: var(--accent-soft); color: var(--accent);
+    }
+
     .site-footer { padding: 32px 16px 48px; color: var(--muted); font-size: 14px; }
 
     @media (max-width: 640px) {
@@ -113,6 +125,7 @@
         <li><a href="#news">News</a></li>
         <li><a href="#publications">Publications</a></li>
         <li><a href="#contact">Contact</a></li>
+        <li><a href="#games">Games</a></li>
       </ul>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>
@@ -177,6 +190,21 @@
     <section id="contact">
       <h2>Contact</h2>
       <p>The best way to reach me is by email at <strong>jun3700 at khu.ac.kr</strong>.</p>
+    </section>
+
+    <!-- ============ GAMES ============ -->
+    <section id="games">
+      <h2>Games</h2>
+      <ul class="games">
+        <li>
+          <a class="game-card" href="games/kingdom-guard/">
+            <h3>Kingdom Guard</h3>
+            <p>Tower defense across ten lands. Clear a land to unlock the next one and a new tower.</p>
+            <span class="game-play">Play ▶</span>
+          </a>
+        </li>
+        <!-- To add a game: copy the <li> above and change the href, title and description. -->
+      </ul>
     </section>
   </main>
 
