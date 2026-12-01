@@ -90,16 +90,17 @@
     .pubs .pub-note { color: var(--muted); font-size: 13px; margin-top: 4px; }
 
     .games { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    .games-intro { color: var(--muted); margin: 0 0 16px; }
     .game-card {
-      display: block; height: 100%; padding: 16px; border: 1px solid var(--border); border-radius: 10px;
+      display: block; height: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 10px;
       background: var(--surface); color: var(--text); transition: border-color .15s, transform .15s;
     }
     .game-card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
-    .game-card p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
-    .game-play {
-      display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 500;
-      background: var(--accent-soft); color: var(--accent);
+    .game-thumb {
+      display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover;
+      border-bottom: 1px solid var(--border); background: var(--bg);
     }
+    .game-card h3 { margin: 0; padding: 10px 14px; }
 
     .site-footer { padding: 32px 16px 48px; color: var(--muted); font-size: 14px; }
 
@@ -195,15 +196,15 @@
     <!-- ============ GAMES ============ -->
     <section id="games">
       <h2>Games</h2>
+      <p class="games-intro">Try out the games I have made with Claude ^^</p>
       <ul class="games">
         <li>
           <a class="game-card" href="games/kingdom-guard/">
+            <img class="game-thumb" src="games/kingdom-guard/thumb.png" alt="Kingdom Guard screenshot" loading="lazy">
             <h3>Kingdom Guard</h3>
-            <p>Tower defense across ten lands. Clear a land to unlock the next one and a new tower.</p>
-            <span class="game-play">Play ▶</span>
           </a>
         </li>
-        <!-- To add a game: copy the <li> above and change the href, title and description. -->
+        <!-- To add a game: copy the <li> above, then change the href, thumbnail path and name. -->
       </ul>
     </section>
   </main>
