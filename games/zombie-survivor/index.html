@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zombie Survivor</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -17,8 +17,10 @@
 
     <div class="hud-box top-left">
       <div class="round"><span class="lbl">ROUND</span> <span id="hudRound">1</span></div>
-      <div class="left"><span id="hudLeft">0</span> zombies left</div>
+      <div class="left" id="hudLeft"></div>
     </div>
+
+    <div id="bossBar" hidden><span>BRUTE</span><div class="track"><div id="bossFill"></div></div></div>
 
     <div class="hud-box top-right" id="hudTeam" hidden></div>
 
@@ -34,6 +36,7 @@
     </div>
 
     <div id="prompt"></div>
+    <div id="bench" hidden></div>
     <div id="toast"></div>
     <div id="banner"></div>
   </div>
@@ -43,17 +46,14 @@
     <div class="panel">
       <a class="back" href="../../#games">&larr; Back to site</a>
       <h1 class="logo">ZOMBIE <span>SURVIVOR</span></h1>
-      <p class="tagline">Hold the house. Fix the windows. Survive as many rounds as you can.</p>
+      <p class="tagline">Pick a map, pick your guns, and survive as many rounds as you can.</p>
 
       <p id="loadError" hidden style="color:#e2584e;font-weight:700">Could not load the 3D engine. Check your internet connection and reload the page.</p>
+      <div id="modes"></div>
       <div class="menu-row">
         <button id="btnPlay" class="big">PLAY</button>
-        <div class="bank">
-          <div><span class="lbl">Gold</span> <b id="menuGold">0</b></div>
-          <div><span class="lbl">Best round</span> <b id="menuBest">0</b></div>
-        </div>
+        <span id="modeHint" class="note"></span>
       </div>
-      <div id="startFrom"></div>
 
       <h2>Multiplayer <small>— co-op with friends: one of you hosts, the others type the room code</small></h2>
       <div id="mp">
@@ -73,7 +73,7 @@
         <p id="mpStatus"></p>
       </div>
 
-      <h2>Loadout <small>— click to equip, buy or upgrade with gold (1 gold per zombie killed)</small></h2>
+      <h2>Loadout <small>— every weapon is free to pick. Upgrade them during a run, at the workbench between rounds, with the money zombies drop.</small></h2>
       <div id="armory"></div>
 
       <h2>Controls</h2>
@@ -85,7 +85,7 @@
         <li><kbd>R</kbd> reload</li>
         <li><kbd>1</kbd> primary, <kbd>2</kbd> pistol, <kbd>3</kbd> melee (or <kbd>Q</kbd> / wheel)</li>
         <li><kbd>V</kbd> quick melee</li>
-        <li><kbd>F</kbd> repair window (hold) / buy</li>
+        <li><kbd>F</kbd> repair window (hold) / buy / workbench</li>
         <li><kbd>Esc</kbd> pause</li>
       </ul>
       <h2>Settings</h2>
@@ -113,7 +113,7 @@
       <ul class="stats">
         <li><span>Kills</span><b id="overKills">0</b></li>
         <li><span>Headshots</span><b id="overHeads">0</b></li>
-        <li><span>Gold earned</span><b id="overGold" class="gold">0</b></li>
+        <li><span>Map</span><b id="overMode"></b></li>
       </ul>
       <button id="btnAgain" class="big">PLAY AGAIN</button>
       <button id="btnToMenu">Loadout / Menu</button>
@@ -123,6 +123,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <!-- Bump the ?v= numbers whenever game.js or style.css changes, so browsers do not keep running an old copy. -->
-  <script src="game.js?v=2"></script>
+  <script src="game.js?v=3"></script>
 </body>
 </html>

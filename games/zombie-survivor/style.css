@@ -29,15 +29,38 @@ button.big:hover { background: #dd4539; }
 .panel.small button { display: block; width: 100%; margin-top: 10px; }
 
 .menu-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.bank { display: flex; gap: 22px; font-size: 15px; }
-.bank .lbl { color: #8d9099; margin-right: 6px; }
-#menuGold, .gold { color: var(--gold); }
 
-#startFrom { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: 13px; color: #a9a59b; }
-#startFrom button { padding: 5px 14px; font-weight: 700; }
-#startFrom button.on { background: var(--red); border-color: #e2584e; }
-#startFrom .hint { color: #7d8088; }
 button:disabled, button.big:disabled { opacity: .5; cursor: default; background: #23272e; border-color: var(--line); }
+
+/* ---------- Map picker ---------- */
+#modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mode { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: #191c22; border-radius: 8px; }
+.mode b { font-size: 17px; letter-spacing: 1px; }
+.mode span { font-size: 12px; color: #9a9da5; line-height: 1.4; flex: 1; }
+.mode small { font-size: 11px; color: #777b84; }
+.mode.on { border-color: var(--green); background: #18241a; }
+.mode.on b { color: var(--green); }
+.mode:disabled { opacity: .4; background: #191c22; }
+#modeHint { margin: 0; }
+
+/* ---------- Workbench panel and boss bar (HUD) ---------- */
+#bench { position: absolute; left: 50%; top: 57%; transform: translateX(-50%); width: min(600px, 92vw); padding: 12px 16px;
+  background: rgba(12, 14, 18, .9); border: 1px solid rgba(127, 196, 255, .45); border-radius: 8px; text-shadow: none; font-size: 14px; }
+#bench .title { font: 900 20px Impact, "Arial Black", sans-serif; letter-spacing: 2px; color: #7fc4ff; margin-bottom: 6px; }
+#bench .title small { font: 600 12px "Segoe UI", sans-serif; letter-spacing: 0; color: #a9a59b; margin-left: 10px; }
+#bench .row { display: grid; grid-template-columns: 28px 1.25fr 1.6fr 64px; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+#bench .nm { font-weight: 700; }
+#bench .nm i { font-style: normal; font-size: 11px; color: var(--gold); letter-spacing: 1px; margin-left: 4px; }
+#bench .dt { font-size: 12px; color: #9a9da5; }
+#bench .row b { text-align: right; font-variant-numeric: tabular-nums; }
+#bench .cost { color: var(--green); }
+#bench .no { color: var(--red); }
+#bench .max { color: #8d9099; }
+#bench .foot { margin-top: 8px; font-size: 12px; color: #8d9099; text-align: center; }
+#bossBar { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(460px, 60vw); text-align: center;
+  font: 900 15px Impact, "Arial Black", sans-serif; letter-spacing: 4px; color: var(--red); }
+#bossBar .track { height: 12px; margin-top: 3px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.35); border-radius: 3px; overflow: hidden; }
+#bossFill { height: 100%; width: 100%; background: linear-gradient(#e4574c, #8f1d15); transition: width .15s; }
 
 /* ---------- Multiplayer lobby ---------- */
 #mp input { font: inherit; color: #e8e4da; background: #191c22; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; user-select: text; }
@@ -70,16 +93,9 @@ button:disabled, button.big:disabled { opacity: .5; cursor: default; background:
 .card .tag { font-size: 12px; font-weight: 700; }
 .card { cursor: pointer; }
 .card:hover { border-color: rgba(255,255,255,.3); }
-.card .lv { font-size: 11px; color: var(--gold); letter-spacing: 2px; }
-.card .up { margin-top: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--gold); background: #2a2413; border-color: #5c4d1c; }
-.card .up:hover { background: #3a3119; }
-.card .up.poor { opacity: .5; cursor: not-allowed; }
-.card .up.max { color: #8d9099; background: none; border-color: transparent; cursor: default; }
 .card.equipped { border-color: var(--green); background: #18241a; }
 .card.equipped .tag { color: var(--green); }
 .card.owned .tag { color: #b9bcc4; }
-.card.locked .tag { color: var(--gold); }
-.card.locked.poor { opacity: .55; cursor: not-allowed; }
 
 .controls { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: #a9a59b; }
 kbd { display: inline-block; background: #2a2e36; border: 1px solid #3c414b; border-bottom-width: 2px; border-radius: 4px;

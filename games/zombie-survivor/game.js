@@ -13,17 +13,18 @@ const LINTEL = 2.4;
 const EYE = 1.6;
 const PLAYER_R = 0.35;
 const ZOMBIE_R = 0.3;
-const ZOMBIE_HP = 100;   // never changes: difficulty is about numbers, not health
+const ZOMBIE_HP = 100;   // an ordinary zombie; the outpost's special kinds are listed in ZTYPES
 const HEADSHOT_MULT = 2.5; // bullets to the head do this much more damage
 const HEADSHOT_BONUS = 10; // extra in-match money for a headshot kill
 const MAX_BOARDS = 5;
 const BOARD_TIME = 3.5;   // seconds to rip off one board, no matter how many zombies are pulling at the window
 const REPAIR_TIME = 0.3;  // seconds to nail one board back on
+const BREAK_TIME = 20;    // seconds between rounds: time to repair, restock and use the workbench
 
 const COST = { board: 10, ammo: 100, heal: 150 };
 const DROP = { moneyChance: 0.40, moneyMin: 20, moneyMax: 50, ammoChance: 0.15, life: 25 };
 
-// # wall   W window (barrier)   C crates   A ammo crate   H health station   P player start
+// # wall   W window (barrier)   C crates   A ammo crate   H health station   B workbench   P player start
 const MAP = [
   '#####W#####W####W####',
   '#.........#.........#',
@@ -33,7 +34,7 @@ const MAP = [
   '#.........#.........#',
   '###..######..########',
   '#...................#',
-  '#..A.....P.......H..#',
+  '#..A.....P...B...H..#',
   'W.........#.........W',
   '#.........#....C....#',
   '#....C....#.........#',
@@ -45,49 +46,51 @@ MAP.forEach((r, i) => { if (r.length !== COLS) throw new Error('Bad map row ' + 
 
 const WEAPONS = {
   // ---- primary ----
-  smg:      { slot: 'primary', name: 'Rattler SMG', price: 0, desc: 'Fast and forgiving. Your starter gun.',
+  smg:      { slot: 'primary', name: 'Rattler SMG', desc: 'Fast and forgiving. Easy to handle.',
               dmg: 26, rpm: 640, mag: 30, reserve: 150, reload: 1.9, auto: true, spread: 0.028, pellets: 1, pierce: 1, kick: 0.012,
               vm: { len: 0.42, color: 0x3b3f46, stock: true } },
-  shotgun:  { slot: 'primary', name: 'Breacher Shotgun', price: 250, desc: 'Eight pellets. Deletes anything in a doorway.',
+  shotgun:  { slot: 'primary', name: 'Breacher Shotgun', desc: 'Eight pellets. Deletes anything in a doorway.',
               dmg: 20, rpm: 75, mag: 6, reserve: 42, reload: 2.6, auto: false, spread: 0.075, pellets: 8, pierce: 1, kick: 0.06,
               vm: { len: 0.6, color: 0x5a3d26, stock: true, noMag: true } },
-  rifle:    { slot: 'primary', name: 'Warden Rifle', price: 600, desc: 'Accurate automatic rifle with solid damage.',
+  rifle:    { slot: 'primary', name: 'Warden Rifle', desc: 'Accurate automatic rifle with solid damage.',
               dmg: 36, rpm: 540, mag: 30, reserve: 180, reload: 2.2, auto: true, spread: 0.013, pellets: 1, pierce: 1, kick: 0.015,
               vm: { len: 0.62, color: 0x2c3a2c, stock: true } },
-  marksman: { slot: 'primary', name: 'Longshot', price: 800, desc: 'One shot, one kill. Goes through 3 zombies.',
+  marksman: { slot: 'primary', name: 'Longshot', desc: 'One shot, one kill. Goes through 3 zombies.',
               dmg: 120, rpm: 150, mag: 10, reserve: 60, reload: 2.4, auto: false, spread: 0.003, pellets: 1, pierce: 3, kick: 0.045,
               vm: { len: 0.78, color: 0x4a4335, stock: true } },
-  lmg:      { slot: 'primary', name: 'Hailstorm LMG', price: 1200, desc: '100-round belt. Slow to reload.',
+  lmg:      { slot: 'primary', name: 'Hailstorm LMG', desc: '100-round belt. Slow to reload.',
               dmg: 30, rpm: 720, mag: 100, reserve: 200, reload: 4.2, auto: true, spread: 0.03, pellets: 1, pierce: 2, kick: 0.012,
               vm: { len: 0.72, color: 0x30343a, stock: true, bigMag: true } },
   // ---- secondary ----
-  pistol:   { slot: 'secondary', name: 'Service Pistol', price: 0, desc: 'Reliable sidearm.',
+  pistol:   { slot: 'secondary', name: 'Service Pistol', desc: 'Reliable sidearm.',
               dmg: 34, rpm: 400, mag: 9, reserve: 72, reload: 1.3, auto: false, spread: 0.012, pellets: 1, pierce: 1, kick: 0.025,
               vm: { len: 0.2, color: 0x44474d } },
-  revolver: { slot: 'secondary', name: 'Judge Revolver', price: 200, desc: 'Six heavy rounds. Kills in one hit.',
+  revolver: { slot: 'secondary', name: 'Judge Revolver', desc: 'Six heavy rounds. Kills in one hit.',
               dmg: 100, rpm: 160, mag: 6, reserve: 48, reload: 2.2, auto: false, spread: 0.006, pellets: 1, pierce: 2, kick: 0.07,
               vm: { len: 0.26, color: 0x8a8d93, noMag: true } },
-  mpistol:  { slot: 'secondary', name: 'Stinger', price: 350, desc: 'Fully automatic machine pistol.',
+  mpistol:  { slot: 'secondary', name: 'Stinger', desc: 'Fully automatic machine pistol.',
               dmg: 19, rpm: 900, mag: 20, reserve: 140, reload: 1.5, auto: true, spread: 0.035, pellets: 1, pierce: 1, kick: 0.012,
               vm: { len: 0.22, color: 0x2b2d31, bigMag: true } },
   // ---- melee ----
-  knife:    { slot: 'melee', name: 'Combat Knife', price: 0, desc: 'Quick stab. Two hits to kill.',
+  knife:    { slot: 'melee', name: 'Combat Knife', desc: 'Quick stab. Two hits to kill.',
               dmg: 60, range: 2.2, cooldown: 0.45, cleave: 1, anim: 'stab', swing: 0.32, vm: { len: 0.2, color: 0xc9ced6 } },
-  machete:  { slot: 'melee', name: 'Machete', price: 150, desc: 'Longer reach, kills in one swing.',
+  machete:  { slot: 'melee', name: 'Machete', desc: 'Longer reach, kills in one swing.',
               dmg: 100, range: 2.5, cooldown: 0.55, cleave: 1, anim: 'slash', swing: 0.38, vm: { len: 0.42, color: 0xaab0b8 } },
-  axe:      { slot: 'melee', name: 'Fire Axe', price: 400, desc: 'Slow, but hits up to 3 zombies at once.',
+  axe:      { slot: 'melee', name: 'Fire Axe', desc: 'Slow, but hits up to 3 zombies at once.',
               dmg: 150, range: 2.7, cooldown: 0.8, cleave: 3, anim: 'chop', swing: 0.5, vm: { len: 0.5, color: 0xb22a22, axe: true } },
 };
 const SLOTS = ['primary', 'secondary', 'melee'];
 
-// Each owned weapon can be upgraded with gold, up to MAX_UPGRADE levels.
+// During a run, each weapon you carry can be upgraded at the workbench with the money zombies drop.
+// Upgrades last for that run only.
 const MAX_UPGRADE = 5;
 const UPGRADE = { dmg: 0.15, ammo: 0.10, reload: 0.06, range: 0.04, cooldown: 0.05 }; // gain per level
-const upgradeCost = (id, level) => Math.round((60 + WEAPONS[id].price * 0.15) * (level + 1));
-const upgradeLevel = id => clamp((save.upgrades && save.upgrades[id]) | 0, 0, MAX_UPGRADE);
-// the weapon's real numbers after upgrades
-function weaponStats(id) {
-  const d = { ...WEAPONS[id] }, lv = upgradeLevel(id);
+const UPGRADE_COST = { gun: [150, 250, 400, 600, 850], melee: [100, 175, 275, 400, 550] }; // money for each next level
+const upgradeCost = (id, level) => UPGRADE_COST[WEAPONS[id].slot === 'melee' ? 'melee' : 'gun'][level];
+const reviveCost = round => 400 + 100 * round; // bringing a downed teammate back between rounds is expensive
+// the weapon's real numbers at an upgrade level
+function weaponStats(id, lv = 0) {
+  const d = { ...WEAPONS[id] };
   d.level = lv;
   d.dmg = Math.round(d.dmg * (1 + UPGRADE.dmg * lv));
   if (d.slot === 'melee') {
@@ -106,44 +109,52 @@ const zombiesForRound = r => Math.round(6 + 3 * r + 0.4 * r * r);
 const maxAliveForRound = r => Math.min(6 + 2 * r, 28);
 const spawnDelayForRound = r => Math.max(0.35, 2.0 - r * 0.13);
 const runnerShareForRound = r => Math.min(0.6, Math.max(0, (r - 2) * 0.07));
-const goldForRun = kills => kills; // one gold per zombie killed
-const CHECKPOINT_EVERY = 5;        // reaching round 5, 10, 15... lets you start later runs from there
-const CHECKPOINT_MONEY = 40;       // starting cash per skipped round
-// rounds you may start from, given the highest round ever reached
-function startOptions(reached) {
-  const list = [1];
-  for (let r = CHECKPOINT_EVERY; r <= reached; r += CHECKPOINT_EVERY) list.push(r);
-  return list;
-}
+
+// ---- game modes ----
+const MODES = {
+  house: { name: 'The House', desc: 'Hold a boarded-up house. Zombies rip the boards off the windows and climb in.' },
+  hills: { name: 'The Outpost', desc: 'Defend a camp in open hills. Zombies rise out of the ground on every side: crawler packs, exploders, and a brute every 5 rounds.' },
+};
+let mode = 'house'; // the map that is loaded right now
+
+// ---- zombie kinds (the house only has walkers and runners) ----
+const ZTYPE_IDS = ['walker', 'runner', 'brute', 'exploder', 'crawler'];
+const ZTYPES = {
+  walker:   { hp: ZOMBIE_HP, speed: [1.4, 2.0], dmg: 20, scale: 1, reach: 1 },
+  runner:   { hp: ZOMBIE_HP, speed: [3.5, 4.2], dmg: 20, scale: 1, reach: 1 },
+  brute:    { hp: 2000, speed: [1.5, 1.8], dmg: 40, scale: 2.2, reach: 1.8 },   // boss: health grows, see bossHp
+  exploder: { hp: 60, speed: [2.8, 3.3], dmg: 0, scale: 1.05, reach: 1 },      // blows up next to you, or when killed
+  crawler:  { hp: 35, speed: [4.0, 4.8], dmg: 8, scale: 0.55, reach: 0.8 },    // small, fast, comes in packs
+};
+const BOSS_EVERY = 5;
+const bossCount = r => r % BOSS_EVERY === 0 ? Math.min(4, r / BOSS_EVERY) : 0;
+const bossHp = (r, k) => Math.round(ZTYPES.brute.hp * (r / BOSS_EVERY) * (1 + 0.6 * (k - 1))); // k = players
+const exploderShare = r => r < 3 ? 0 : Math.min(0.16, (r - 2) * 0.03);
+const crawlerShare = r => r < 2 ? 0 : Math.min(0.3, (r - 1) * 0.06);
+const EXPLOSION = { radius: 4.5, playerDmg: 50, zombieDmg: 160 };
 
 // ============================================================
 //  Save data
 // ============================================================
 const SAVE_KEY = 'zombiesurvivor_save_v1', OLD_SAVE_KEY = 'boardedup_save_v1';
 function loadSave() {
-  const base = { gold: 0, best: 0, owned: ['smg', 'pistol', 'knife'], loadout: { primary: 'smg', secondary: 'pistol', melee: 'knife' }, sens: 1, vol: 0.6, fov: 75, invertY: false, reached: 0, startRound: 1, upgrades: {}, zoomSens: 0.6, zoomToggle: false, name: '' };
+  // best = the highest round reached in each mode. Nothing else carries over from one run to the next.
+  const base = { best: { house: 0, hills: 0 }, mode: 'house', loadout: { primary: 'smg', secondary: 'pistol', melee: 'knife' }, sens: 1, vol: 0.6, fov: 75, invertY: false, zoomSens: 0.6, zoomToggle: false, name: '' };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY));
     if (s && typeof s === 'object') {
-      Object.assign(base, s);
-      if (!base.upgrades || typeof base.upgrades !== 'object') base.upgrades = {};
-      base.owned = base.owned.filter(id => WEAPONS[id]);
-      if (!base.reached && base.best) base.reached = base.best + 1; // saves from before checkpoints existed
-      for (const sl of SLOTS) if (!WEAPONS[base.loadout[sl]] || !base.owned.includes(base.loadout[sl])) base.loadout[sl] = { primary: 'smg', secondary: 'pistol', melee: 'knife' }[sl];
+      for (const k of ['sens', 'vol', 'fov', 'invertY', 'zoomSens', 'zoomToggle', 'name']) if (k in s) base[k] = s[k];
+      // saves from when weapons were bought with gold: only the best round is kept
+      if (s.best && typeof s.best === 'object') { base.best.house = s.best.house | 0; base.best.hills = s.best.hills | 0; }
+      else base.best.house = Math.max(s.reached | 0, s.best | 0);
+      if (MODES[s.mode]) base.mode = s.mode;
+      for (const sl of SLOTS) { const id = s.loadout && s.loadout[sl]; if (WEAPONS[id] && WEAPONS[id].slot === sl) base.loadout[sl] = id; }
     }
   } catch (e) { /* fresh save */ }
   return base;
 }
 function storeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 const save = loadSave();
-// Testing aid: open the page with ?gold=10000 at the end of the address to set your gold.
-{
-  const g = new URLSearchParams(location.search).get('gold');
-  if (g !== null && g !== '' && isFinite(+g)) {
-    save.gold = Math.max(0, Math.floor(+g)); storeSave();
-    try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
-  }
-}
 
 // ============================================================
 //  Helpers
@@ -152,14 +163,64 @@ const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cellAt = (c, r) => (r < 0 || r >= ROWS || c < 0 || c >= COLS) ? ' ' : MAP[r][c];
-const isSolid = (c, r) => '#WCAH'.includes(cellAt(c, r));
+const isSolid = (c, r) => '#WCAHB'.includes(cellAt(c, r));
 const cellOf = v => Math.floor(v / CELL);
 const cellCenter = i => (i + 0.5) * CELL;
 const r2 = v => Math.round(v * 100) / 100;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
+// ---- the outpost: rolling hills around a flat camp. The ground is a formula, so every player gets the same hills. ----
+const HILLS_R = 50;      // nobody can walk further than this from the middle
+const CAMP_Y = 2.5;      // the camp sits on a rise
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function hillsHeight(x, z) {
+  const r = Math.hypot(x, z);
+  let h = Math.sin(x * 0.11 + 1.3) * Math.cos(z * 0.09 - 0.4) * 2.6 + Math.sin(x * 0.045 - z * 0.06 + 2.1) * 3.2 + Math.sin(x * 0.23 + z * 0.19) * 0.7;
+  const camp = 1 - smooth(8, 18, r); // 1 on the camp, fading into the hills
+  h = h * (1 - camp) + CAMP_Y * camp;
+  if (r > HILLS_R - 3) h += Math.min(14, (r - HILLS_R + 3) ** 2 * 0.1); // the rim climbs away steeply
+  return h;
+}
+const groundAt = (x, z) => mode === 'hills' ? hillsHeight(x, z) : 0;
+const hillObstacles = []; // { x, z, r, top }: rocks, tree trunks, crates. Everyone walks around them and bullets stop at them.
+function collideHills(p, rad) {
+  for (const o of hillObstacles) {
+    const dx = p.x - o.x, dz = p.z - o.z, min = o.r + rad, d2 = dx * dx + dz * dz;
+    if (d2 >= min * min) continue;
+    if (d2 > 1e-9) { const k = min / Math.sqrt(d2); p.x = o.x + dx * k; p.z = o.z + dz * k; }
+    else p.x = o.x + min;
+  }
+  const r = Math.hypot(p.x, p.z);
+  if (r > HILLS_R) { p.x *= HILLS_R / r; p.z *= HILLS_R / r; }
+}
+// Distance a ray travels before hitting a rock, a tree, a crate or the ground of the hills.
+function rayHills(ox, oy, oz, dx, dy, dz, maxT) {
+  let limit = maxT;
+  const a = dx * dx + dz * dz;
+  if (a > 1e-8) for (const o of hillObstacles) { // upright cylinders
+    const cx = ox - o.x, cz = oz - o.z, b = cx * dx + cz * dz, c = cx * cx + cz * cz - o.r * o.r, disc = b * b - a * c;
+    if (disc < 0) continue;
+    const t = (-b - Math.sqrt(disc)) / a;
+    if (t > 0 && t < limit && oy + dy * t < o.top) limit = t;
+  }
+  // the ground: step along the ray until it dips under, then narrow down the spot
+  let prev = 0;
+  for (let t = 0.75; ; t += 0.75) {
+    const tt = Math.min(t, limit);
+    if (oy + dy * tt < hillsHeight(ox + dx * tt, oz + dz * tt)) {
+      let lo = prev, hi = tt;
+      for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (oy + dy * m < hillsHeight(ox + dx * m, oz + dz * m)) hi = m; else lo = m; }
+      return hi;
+    }
+    if (tt >= limit) return limit;
+    prev = tt;
+  }
+}
+function collideCircle(p, rad) { if (mode === 'hills') collideHills(p, rad); else collideHouse(p, rad); }
+function rayWall(ox, oy, oz, dx, dy, dz, maxT) { return mode === 'hills' ? rayHills(ox, oy, oz, dx, dy, dz, maxT) : rayHouse(ox, oy, oz, dx, dy, dz, maxT); }
+
 // Pushes a circle out of solid map cells.
-function collideCircle(p, rad) {
+function collideHouse(p, rad) {
   for (let pass = 0; pass < 2; pass++) {
     const c0 = cellOf(p.x - rad), c1 = cellOf(p.x + rad), r0 = cellOf(p.z - rad), r1 = cellOf(p.z + rad);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
@@ -178,7 +239,7 @@ function collideCircle(p, rad) {
 }
 
 // Distance a ray travels before hitting the building (or the floor). Windows are see-through between SILL and LINTEL.
-function rayWall(ox, oy, oz, dx, dy, dz, maxT) {
+function rayHouse(ox, oy, oz, dx, dy, dz, maxT) {
   let limit = maxT;
   if (dy < -1e-6) limit = Math.min(limit, -oy / dy);
   let cx = cellOf(ox), cz = cellOf(oz);
@@ -236,6 +297,8 @@ const sfx = {
   },
   empty() { tone(900, 600, 0.03, 0.12, 'square'); },
   reload(def) { tone(500, 300, 0.04, 0.12, 'square'); noise(0.05, 2500, 0.15, 'highpass'); tone(700, 500, 0.04, 0.14, 'square', def.reload * 0.8); noise(0.06, 3000, 0.18, 'highpass', def.reload * 0.8); },
+  boom(vol = 1) { noise(0.55, 320, 0.9 * vol); tone(95, 28, 0.5, 0.7 * vol); noise(0.2, 2200, 0.3 * vol, 'highpass'); },
+  brute() { tone(70, 35, 1.4, 0.35, 'sawtooth'); tone(52, 30, 1.6, 0.3, 'sawtooth', 0.2); },
   swing() { noise(0.14, 2400, 0.16, 'bandpass'); },
   stab() { noise(0.09, 600, 0.4); tone(140, 60, 0.1, 0.3); },
   hit() { noise(0.05, 800, 0.16); },
@@ -336,40 +399,68 @@ const M = c => new THREE.MeshLambertMaterial({ color: c });
 const MT = t => new THREE.MeshLambertMaterial({ map: t });
 const matWall = MT(texBrick), matWood = MT(texWood);
 
-const windows = [];  // { c, r, x, z, ix, iz (inward dir), inner:{x,z}, outer:{x,z}, boards, meshes[], climber, repairT }
-const stations = []; // { kind, x, z }
+const texBench = makeTex(32, (g, s) => {
+  g.fillStyle = '#39485c'; g.fillRect(0, 0, s, s);
+  g.strokeStyle = '#1e2733'; g.lineWidth = 2; g.strokeRect(1, 1, s - 2, s - 2);
+  g.strokeStyle = '#7fc4ff'; g.lineWidth = 3;
+  for (const y of [21, 13]) { g.beginPath(); g.moveTo(8, y + 4); g.lineTo(16, y - 3); g.lineTo(24, y + 4); g.stroke(); } // "upgrade" chevrons
+});
+const texHills = makeTex(64, (g, s) => {
+  g.fillStyle = '#4a6238'; g.fillRect(0, 0, s, s);
+  speckle(g, s, 520, ['#587442', '#3d5230', '#66824a', '#514f34'], 4);
+}, 36, 36);
+
+// Each mode has its own map. Both are built once, and only the one being played is shown.
+const worldHouse = new THREE.Group(), worldHills = new THREE.Group();
+scene.add(worldHouse, worldHills);
+const windows = [];  // house only: { c, r, x, z, ix, iz (inward dir), inner:{x,z}, outer:{x,z}, boards, meshes[], climber, repairT }
+const STATIONS = { house: [], hills: [] }; // { kind: ammo | heal | bench, x, z }
+let stations = STATIONS.house;
 let spawnPoint = { x: 0, z: 0 };
+
+const crateGeo = new THREE.BoxGeometry(1.7, 1.3, 1.7);
+const CRATES = {
+  C: { tex: texCrate },
+  A: { tex: texAmmo, kind: 'ammo', glow: 0xe8c33c },
+  H: { tex: texHeal, kind: 'heal', glow: 0xff5548 },
+  B: { tex: texBench, kind: 'bench', glow: 0x5aa8ff },
+};
+function addCrate(group, list, ch, x, y, z) {
+  const c = CRATES[ch], mesh = new THREE.Mesh(crateGeo, MT(c.tex));
+  mesh.position.set(x, y + 0.65, z); mesh.rotation.y = ch === 'C' ? rand(-0.2, 0.2) : 0; group.add(mesh);
+  if (!c.kind) return;
+  list.push({ kind: c.kind, x, z });
+  const glow = new THREE.PointLight(c.glow, 6, 5, 2); glow.position.set(x, y + 1.9, z); group.add(glow);
+}
+
+// lights both maps share
+scene.add(new THREE.AmbientLight(0x8f98b0, 1.15));
+scene.add(new THREE.HemisphereLight(0x6f7fa8, 0x1a1d16, 0.9));
+{ const moon = new THREE.DirectionalLight(0x9db0e0, 0.9); moon.position.set(-20, 30, 12); scene.add(moon); }
 
 (function buildWorld() {
   const W = COLS * CELL, D = ROWS * CELL;
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), MT(texGround));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, -0.02, D / 2); scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(W / 2, -0.02, D / 2); worldHouse.add(ground);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), MT(texFloor));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); worldHouse.add(floor);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ color: 0x1e1b18 }));
-  ceil.rotation.x = Math.PI / 2; ceil.position.set(W / 2, WALL_H, D / 2); scene.add(ceil);
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(W / 2, WALL_H, D / 2); worldHouse.add(ceil);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.3, D + 0.6), M(0x1c1a18));
-  roof.position.set(W / 2, WALL_H + 0.16, D / 2); scene.add(roof);
+  roof.position.set(W / 2, WALL_H + 0.16, D / 2); worldHouse.add(roof);
 
   let nWalls = 0;
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (MAP[r][c] === '#') nWalls++;
   const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(CELL, WALL_H, CELL), matWall, nWalls);
   const m4 = new THREE.Matrix4(); let wi = 0;
-  const crateGeo = new THREE.BoxGeometry(1.7, 1.3, 1.7);
 
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const ch = MAP[r][c], x = cellCenter(c), z = cellCenter(r);
     if (ch === '#') { m4.makeTranslation(x, WALL_H / 2, z); walls.setMatrixAt(wi++, m4); }
     else if (ch === 'P') spawnPoint = { x, z };
-    else if (ch === 'C' || ch === 'A' || ch === 'H') {
-      const mesh = new THREE.Mesh(crateGeo, MT(ch === 'C' ? texCrate : ch === 'A' ? texAmmo : texHeal));
-      mesh.position.set(x, 0.65, z); mesh.rotation.y = ch === 'C' ? rand(-0.2, 0.2) : 0; scene.add(mesh);
-      if (ch !== 'C') {
-        stations.push({ kind: ch === 'A' ? 'ammo' : 'heal', x, z });
-        const glow = new THREE.PointLight(ch === 'A' ? 0xe8c33c : 0xff5548, 6, 5, 2); glow.position.set(x, 1.9, z); scene.add(glow);
-      }
-    } else if (ch === 'W') {
+    else if (CRATES[ch]) addCrate(worldHouse, STATIONS.house, ch, x, 0, z);
+    else if (ch === 'W') {
       // which side is indoors?
       let ix = 0, iz = 0;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -377,28 +468,25 @@ let spawnPoint = { x: 0, z: 0 };
       }
       const alongX = iz !== 0; // wall runs along x when the inside is north/south of it
       const sx = alongX ? CELL : 0.5, sz = alongX ? 0.5 : CELL;
-      const low = new THREE.Mesh(new THREE.BoxGeometry(sx, SILL, sz), matWall); low.position.set(x, SILL / 2, z); scene.add(low);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(sx, WALL_H - LINTEL, sz), matWall); top.position.set(x, (WALL_H + LINTEL) / 2, z); scene.add(top);
+      const low = new THREE.Mesh(new THREE.BoxGeometry(sx, SILL, sz), matWall); low.position.set(x, SILL / 2, z); worldHouse.add(low);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(sx, WALL_H - LINTEL, sz), matWall); top.position.set(x, (WALL_H + LINTEL) / 2, z); worldHouse.add(top);
       const win = { c, r, x, z, ix, iz, inner: { x: x + ix * 1.6, z: z + iz * 1.6 }, outer: { x: x - ix * 1.5, z: z - iz * 1.5 }, boards: MAX_BOARDS, meshes: [], climber: null, repairT: 0, tearT: BOARD_TIME, tearFrame: 0 };
       for (let i = 0; i < MAX_BOARDS; i++) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(alongX ? CELL + 0.3 : 0.07, 0.2, alongX ? 0.07 : CELL + 0.3), matWood);
         b.position.set(x + ix * 0.3, SILL + 0.17 + i * 0.29, z + iz * 0.3);
         b.rotation[alongX ? 'z' : 'x'] = rand(-0.09, 0.09);
-        scene.add(b); win.meshes.push(b);
+        worldHouse.add(b); win.meshes.push(b);
       }
       windows.push(win);
     }
   }
-  walls.instanceMatrix.needsUpdate = true; scene.add(walls);
+  walls.instanceMatrix.needsUpdate = true; worldHouse.add(walls);
 
-  // lighting
-  scene.add(new THREE.AmbientLight(0x8f98b0, 1.15));
-  scene.add(new THREE.HemisphereLight(0x6f7fa8, 0x1a1d16, 0.9));
-  const moon = new THREE.DirectionalLight(0x9db0e0, 0.9); moon.position.set(-20, 30, 12); scene.add(moon);
+  // ceiling lamps
   const bulbGeo = new THREE.SphereGeometry(0.1, 8, 6), bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0 });
   for (const [lx, lz] of [[11, 7], [31, 7], [21, 16], [11, 22], [31, 22]]) {
-    const l = new THREE.PointLight(0xffc98a, 30, 18, 2); l.position.set(lx, WALL_H - 0.45, lz); scene.add(l);
-    const b = new THREE.Mesh(bulbGeo, bulbMat); b.position.set(lx, WALL_H - 0.25, lz); scene.add(b);
+    const l = new THREE.PointLight(0xffc98a, 30, 18, 2); l.position.set(lx, WALL_H - 0.45, lz); worldHouse.add(l);
+    const b = new THREE.Mesh(bulbGeo, bulbMat); b.position.set(lx, WALL_H - 0.25, lz); worldHouse.add(b);
   }
 
   // dead trees outside
@@ -411,8 +499,78 @@ let spawnPoint = { x: 0, z: 0 };
     const h = rand(0.7, 1.5); s.set(h, h, h); p.set(x, 3 * h - 0.1, z);
     m4.compose(p, q, s); trees.setMatrixAt(i, m4);
   }
-  scene.add(trees);
+  worldHouse.add(trees);
 })();
+
+(function buildHills() {
+  // Rocks and trees must stand in the same places for every player, so their positions come from a fixed sequence.
+  let seed = 20261202;
+  const rnd = (a, b) => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return a + ((t ^ (t >>> 14)) >>> 0) / 4294967296 * (b - a);
+  };
+  // the ground
+  const SIZE = 150, SEG = 110;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const h = hillsHeight(pos.getX(i), pos.getZ(i));
+    pos.setY(i, h);
+    const v = clamp(0.7 + h * 0.06, 0.45, 1.25); // ridges are lighter than hollows, so the shape of the land reads at night
+    col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+  worldHills.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: texHills, vertexColors: true, flatShading: true })));
+  // a brighter, low moon out here: slopes facing it are lit and the far sides are dark, which is what shows the hills
+  const moon = new THREE.DirectionalLight(0xb4c6f2, 2.1); moon.position.set(30, 22, -18); worldHills.add(moon);
+
+  // the camp: stations, a few crates for cover, two lamp posts
+  const solid = (x, z, r, h) => hillObstacles.push({ x, z, r, top: hillsHeight(x, z) + h });
+  for (const [ch, x, z] of [['A', -4, -3], ['H', 4, -3], ['B', 0, 4.5], ['C', -6.5, 2], ['C', 6.5, 2.5], ['C', -2.5, -6.8], ['C', 2.6, 7]]) {
+    addCrate(worldHills, STATIONS.hills, ch, x, CAMP_Y, z); solid(x, z, 1.1, 1.3);
+  }
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 3.4, 6), bulbGeo = new THREE.SphereGeometry(0.14, 8, 6), bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0 });
+  for (const [x, z] of [[-5.5, -5.5], [5.5, 5.5]]) {
+    const pole = new THREE.Mesh(poleGeo, M(0x2a2622)); pole.position.set(x, CAMP_Y + 1.7, z); worldHills.add(pole);
+    const bulb = new THREE.Mesh(bulbGeo, bulbMat); bulb.position.set(x, CAMP_Y + 3.45, z); worldHills.add(bulb);
+    const l = new THREE.PointLight(0xffc98a, 42, 26, 2); l.position.set(x, CAMP_Y + 3.3, z); worldHills.add(l);
+    solid(x, z, 0.2, 3.4);
+  }
+
+  // rocks
+  const rockGeo = new THREE.DodecahedronGeometry(1, 0), rockMat = new THREE.MeshLambertMaterial({ color: 0x5c5f66, flatShading: true });
+  for (let i = 0; i < 18; i++) {
+    const a = rnd(0, Math.PI * 2), d = rnd(15, HILLS_R - 3), x = Math.cos(a) * d, z = Math.sin(a) * d, r = rnd(1.1, 2.4);
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    rock.position.set(x, hillsHeight(x, z) + r * 0.25, z); rock.scale.set(r, r * rnd(0.6, 0.9), r * rnd(0.8, 1.1)); rock.rotation.y = rnd(0, 6);
+    worldHills.add(rock); solid(x, z, r * 0.85, r * 0.8);
+  }
+  // dead trees: some to walk around on the field, a ring of them beyond the rim
+  const N_IN = 30, N_OUT = 70;
+  const trees = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.28, 6, 5), M(0x241d16), N_IN + N_OUT);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < N_IN + N_OUT; i++) {
+    const inside = i < N_IN, a = rnd(0, Math.PI * 2), d = inside ? rnd(13, HILLS_R - 2) : rnd(HILLS_R + 2, 72), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    e.set(rnd(-0.1, 0.1), rnd(0, 6), rnd(-0.1, 0.1)); q.setFromEuler(e);
+    const h = rnd(0.8, 1.5); s.set(h, h, h); p.set(x, hillsHeight(x, z) + 3 * h - 0.2, z);
+    m4.compose(p, q, s); trees.setMatrixAt(i, m4);
+    if (inside) solid(x, z, 0.3, 5);
+  }
+  worldHills.add(trees);
+})();
+
+const SPAWN = { house: spawnPoint, hills: { x: 0, z: 0 } };
+// load one of the two maps
+function setMode(m) {
+  mode = MODES[m] ? m : 'house';
+  worldHouse.visible = mode === 'house'; worldHills.visible = mode === 'hills';
+  stations = STATIONS[mode]; spawnPoint = SPAWN[mode];
+  const hills = mode === 'hills', sky = hills ? 0x141d2e : SKY; // a moonlit night outdoors, pitch dark around the house
+  scene.background.setHex(sky); scene.fog.color.setHex(sky);
+  scene.fog.near = hills ? 18 : 10; scene.fog.far = hills ? 68 : 44;
+}
+setMode(save.mode);
 
 // ============================================================
 //  Flow fields: for each survivor, every indoor cell knows its distance to them
@@ -434,14 +592,14 @@ function updateFlowFor(t) {
     }
   }
 }
-function updateFlow() { for (const t of survivors()) updateFlowFor(t); }
+function updateFlow() { if (mode === 'house') for (const t of survivors()) updateFlowFor(t); } // the outpost is open ground: no maze to solve
 const flowAt = (t, c, r) => (!t.flow || c < 0 || r < 0 || c >= COLS || r >= ROWS) ? -1 : t.flow[r * COLS + c];
 
 // ============================================================
 //  Game state
 // ============================================================
 let state = 'menu'; // menu | playing | paused | over
-const player = { x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false };
+const player = { x: 0, z: 0, gy: 0, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false };
 let run = null;
 const zombies = [], pickups = [];
 const keys = Object.create(null);
@@ -484,14 +642,22 @@ const zPants = [M(0x24262c), M(0x2e2a24), M(0x1f2a33)];
 const zEye = new THREE.MeshBasicMaterial({ color: 0xff3020 });
 const pick = a => a[(Math.random() * a.length) | 0];
 
-function makeZombieModel(seed) {
+const zLook = { // the special kinds are recognisable at a glance
+  brute: { skin: M(0x4f6a48), cloth: M(0x2a1c1c), torso: [1.35, 1.1, 1.5] },
+  exploder: { cloth: new THREE.MeshBasicMaterial({ color: 0xff7a2a }), eye: new THREE.MeshBasicMaterial({ color: 0xffe14a }), torso: [1.25, 1.1, 1.7] },
+  crawler: { skin: M(0xa8b39a) },
+};
+function makeZombieModel(seed, type) {
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
   // the look comes from the zombie's number, so every player sees the same zombie
-  const skin = zSkin[seed % zSkin.length], cloth = zCloth[(seed * 3 + 1) % zCloth.length], pants = zPants[((seed / 3) | 0) % zPants.length];
+  const look = zLook[type] || {}, eye = look.eye || zEye;
+  const skin = look.skin || zSkin[seed % zSkin.length], cloth = look.cloth || zCloth[(seed * 3 + 1) % zCloth.length], pants = zPants[((seed / 3) | 0) % zPants.length];
   const torso = new THREE.Mesh(zGeo.torso, cloth); torso.position.y = 1.08; torso.rotation.x = 0.15;
+  if (look.torso) torso.scale.set(...look.torso);
+  g.scale.setScalar(ZTYPES[type].scale);
   const head = new THREE.Mesh(zGeo.head, skin); head.position.set(0, 1.56, 0.06);
-  const eyeL = new THREE.Mesh(zGeo.eye, zEye); eyeL.position.set(-0.08, 1.6, 0.235);
-  const eyeR = new THREE.Mesh(zGeo.eye, zEye); eyeR.position.set(0.08, 1.6, 0.235);
+  const eyeL = new THREE.Mesh(zGeo.eye, eye); eyeL.position.set(-0.08, 1.6, 0.235);
+  const eyeR = new THREE.Mesh(zGeo.eye, eye); eyeR.position.set(0.08, 1.6, 0.235);
   const armL = new THREE.Mesh(zGeo.arm, skin); armL.position.set(-0.32, 1.28, 0.05);
   const armR = new THREE.Mesh(zGeo.arm, skin); armR.position.set(0.32, 1.28, 0.05);
   const legL = new THREE.Mesh(zGeo.leg, pants); legL.position.set(-0.13, 0.78, 0);
@@ -501,30 +667,72 @@ function makeZombieModel(seed) {
 }
 
 let zId = 0;
-function newZombie(id, win, x0, z0, runner) {
+// win is the window a house zombie heads for; outpost zombies have none and start underground
+function newZombie(id, win, x0, z0, type) {
+  if (!ZTYPES[type]) type = 'walker';
+  const T = ZTYPES[type], y0 = win ? 0 : groundAt(x0, z0) - 1.9 * T.scale;
   const z = {
-    ...makeZombieModel(id), id, win, x: x0, z: z0, y: 0,
-    hp: ZOMBIE_HP, runner, speed: runner ? rand(3.5, 4.2) : rand(1.4, 2.0),
-    state: 'approach', anim: rand(0, 6), face: 0, boardT: 0, climbT: 0, atkCd: 0, windup: -1, losT: 0, hasLos: false,
+    ...makeZombieModel(id, type), id, win, type, scale: T.scale, reach: T.reach, dmg: T.dmg, x: x0, z: z0, y: y0,
+    hp: T.hp, maxHp: T.hp, runner: type === 'runner', speed: rand(T.speed[0], T.speed[1]),
+    state: win ? 'approach' : 'rise', riseT: 0, anim: rand(0, 6), face: 0, boardT: 0, climbT: 0, atkCd: 0, windup: -1, losT: 0, hasLos: false,
     dead: false, deadT: 0, groanT: rand(2, 8), tgt: null, retargetT: 0, moving: false,
-    px: x0, pz: z0, py: 0, tx: x0, tz: z0, ty: 0, lerpT: 1, // where the host says it is (only used when you joined someone's game)
+    px: x0, pz: z0, py: y0, tx: x0, tz: z0, ty: y0, lerpT: 1, // where the host says it is (only used when you joined someone's game)
   };
-  z.g.position.set(x0, 0, z0); scene.add(z.g); zombies.push(z);
+  z.g.position.set(x0, y0, z0); scene.add(z.g); zombies.push(z);
   return z;
 }
-function spawnZombie() {
+function spawnHouseZombie() {
   const win = pick(windows), out = rand(13, 20), lat = rand(-6, 6);
-  newZombie(++zId, win, win.outer.x - win.ix * out + win.iz * lat, win.outer.z - win.iz * out + win.ix * lat, Math.random() < runnerShareForRound(run.round));
+  return newZombie(++zId, win, win.outer.x - win.ix * out + win.iz * lat, win.outer.z - win.iz * out + win.ix * lat, Math.random() < runnerShareForRound(run.round) ? 'runner' : 'walker');
+}
+// Outpost zombies come up out of the ground anywhere on the field, but never right next to a player.
+// `near` puts one beside another zombie (crawler packs).
+const tmpS = { x: 0, z: 0 };
+function spawnHillsZombie(type, near) {
+  const list = survivors();
+  for (let i = 0; i < 14; i++) {
+    if (near) { tmpS.x = near.x + rand(-3, 3); tmpS.z = near.z + rand(-3, 3); }
+    else { const a = rand(0, Math.PI * 2), r = rand(22, HILLS_R - 4); tmpS.x = Math.cos(a) * r; tmpS.z = Math.sin(a) * r; }
+    if (list.every(t => Math.hypot(t.x - tmpS.x, t.z - tmpS.z) > 15)) break;
+  }
+  collideHills(tmpS, 0.6);
+  const z = newZombie(++zId, null, tmpS.x, tmpS.z, type);
+  if (type === 'brute') z.hp = z.maxHp = bossHp(Math.max(BOSS_EVERY, run.round), teamSize());
+  return z;
+}
+function spawnZombie(type) { return mode === 'hills' ? spawnHillsZombie(type || 'walker') : spawnHouseZombie(); }
+// the zombies a round sends, one call at a time; returns how many it put on the field
+function spawnForRound() {
+  if (mode !== 'hills') { spawnHouseZombie(); return 1; }
+  const r = run.round;
+  if (run.bossLeft > 0) { run.bossLeft--; spawnHillsZombie('brute'); return 1; }
+  const roll = Math.random(), pe = exploderShare(r), pc = crawlerShare(r);
+  if (roll < pe) { spawnHillsZombie('exploder'); return 1; }
+  if (roll < pe + pc) { // crawlers come as a pack
+    const n = Math.max(1, Math.min(run.toSpawn, 3 + ((Math.random() * 3) | 0))), first = spawnHillsZombie('crawler');
+    for (let i = 1; i < n; i++) spawnHillsZombie('crawler', first);
+    return n;
+  }
+  spawnHillsZombie(Math.random() < runnerShareForRound(r) ? 'runner' : 'walker');
+  return 1;
 }
 
-// what a kill looks like: the body drops, and a headshot takes the head off
+// what a kill looks like: the body drops, a headshot takes the head off, and an exploder goes up in flames
 function killZombieFx(z, head) {
   z.dead = true; z.deadT = 0;
+  if (z.type === 'exploder') { z.g.visible = false; boomFx(z.x, z.y + 1, z.z); return; }
   if (head) {
     z.head.visible = z.eyeL.visible = z.eyeR.visible = false;
-    vB.set(z.x, z.y + 1.57, z.z); burst(vB, 'blood', 14);
+    vB.set(z.x, z.y + 1.57 * z.scale, z.z); burst(vB, 'blood', 14);
   }
 }
+// an exploder went off: everything close by gets hurt, zombies included (the host decides this)
+function explode(z) {
+  const R = EXPLOSION.radius, fall = d => 1 - d / (R * 1.25);
+  for (const t of survivors().slice()) { const d = Math.hypot(t.x - z.x, t.z - z.z); if (d < R) hurtSurvivor(t, Math.round(EXPLOSION.playerDmg * fall(d))); }
+  for (const o of zombies.slice()) { if (o.dead) continue; const d = Math.hypot(o.x - z.x, o.z - z.z); if (d < R) hostDamage(o, EXPLOSION.zombieDmg * fall(d), false); }
+}
+const dropAt = (kind, x, z) => { tmpS.x = x; tmpS.z = z; if (mode === 'hills') collideHills(tmpS, 0.4); spawnPickup(kind, tmpS.x, tmpS.z); };
 // Damage dealt by this player. Returns true when it kills.
 function damageZombie(z, dmg, head) {
   if (z.dead) return false;
@@ -544,14 +752,20 @@ function hostDamage(z, dmg, head) {
   z.hp -= dmg;
   if (z.hp > 0) return false;
   killZombieFx(z, head);
-  if (z.win.climber === z) z.win.climber = null;
+  if (z.win && z.win.climber === z) z.win.climber = null;
   if (net.mode) netBroadcast({ t: 'zd', id: z.id, h: head ? 1 : 0 });
-  // drops: outdoor kills land just inside that zombie's window so they can always be collected
-  const inside = z.state === 'chase';
-  const px = inside ? z.x : z.win.inner.x + rand(-0.5, 0.5), pz = inside ? z.z : z.win.inner.z + rand(-0.5, 0.5);
-  const roll = Math.random();
-  if (roll < DROP.moneyChance) spawnPickup('money', px, pz);
-  else if (roll < DROP.moneyChance + DROP.ammoChance) spawnPickup('ammo', px, pz);
+  if (z.type === 'brute') { // a boss pays out for the whole team
+    for (let i = 0; i < 6; i++) dropAt('money', z.x + rand(-2.2, 2.2), z.z + rand(-2.2, 2.2));
+    dropAt('ammo', z.x + rand(-1, 1), z.z + rand(-1, 1));
+  } else {
+    // drops: outdoor kills at the house land just inside that zombie's window so they can always be collected
+    const inside = !z.win || z.state === 'chase';
+    const px = inside ? z.x : z.win.inner.x + rand(-0.5, 0.5), pz = inside ? z.z : z.win.inner.z + rand(-0.5, 0.5);
+    const luck = z.type === 'crawler' ? 0.4 : 1, roll = Math.random(); // a pack of crawlers should not shower you in cash
+    if (roll < DROP.moneyChance * luck) dropAt('money', px, pz);
+    else if (roll < (DROP.moneyChance + DROP.ammoChance) * luck) dropAt('ammo', px, pz);
+  }
+  if (z.type === 'exploder') explode(z);
   return true;
 }
 
@@ -560,7 +774,7 @@ function pickTarget(z, list) {
   let best = null, bd = Infinity;
   for (const t of list) {
     let d = Math.hypot(t.x - z.x, t.z - z.z);
-    if (z.state === 'chase') { const f = flowAt(t, cellOf(z.x), cellOf(z.z)); if (f >= 0) d = f * CELL + d * 0.01; }
+    if (mode === 'house' && z.state === 'chase') { const f = flowAt(t, cellOf(z.x), cellOf(z.z)); if (f >= 0) d = f * CELL + d * 0.01; }
     if (d < bd) { bd = d; best = t; }
   }
   return best;
@@ -582,9 +796,11 @@ function animateZombie(z, dt, moving) {
   z.g.position.set(z.x, z.y, z.z);
   const sw = Math.sin(z.anim) * (moving ? 0.7 : 0.1);
   z.legL.rotation.x = sw; z.legR.rotation.x = -sw;
-  const raise = z.windup >= 0 ? -1.1 : z.state === 'breach' && z.win.boards > 0 ? -0.5 + Math.sin(performance.now() / 120 + z.anim) * 0.4 : (z.runner ? -0.25 : 0);
+  const raise = z.windup >= 0 || z.state === 'rise' ? -1.1 : z.state === 'breach' && z.win && z.win.boards > 0 ? -0.5 + Math.sin(performance.now() / 120 + z.anim) * 0.4 : (z.runner || z.type === 'crawler' ? -0.25 : 0);
   z.armL.rotation.x = raise + sw * 0.15; z.armR.rotation.x = raise - sw * 0.15;
   z.g.rotation.z = Math.sin(z.anim * 0.5) * 0.06;
+  // an exploder swells and flickers for a moment before it goes off: your cue to back away
+  if (z.type === 'exploder') z.g.scale.setScalar(z.scale * (z.windup >= 0 ? 1.28 + Math.sin(performance.now() / 35) * 0.08 : 1));
 
   z.groanT -= dt;
   if (z.groanT <= 0) {
@@ -620,7 +836,12 @@ function updateZombies(dt) {
     let mvx = 0, mvz = 0, moving = false;
     const pdx = T.x - z.x, pdz = T.z - z.z, pd = Math.hypot(pdx, pdz);
 
-    if (z.state === 'approach') {
+    if (z.state === 'rise') { // outpost: claw up out of the ground
+      z.riseT += dt / (0.8 + 0.5 * z.scale);
+      z.y = hillsHeight(z.x, z.z) - (1 - Math.min(1, z.riseT)) * 1.9 * z.scale;
+      if (pd > 0.01) z.face = Math.atan2(pdx, pdz);
+      if (z.riseT >= 1) z.state = 'chase';
+    } else if (z.state === 'approach') {
       const dx = z.win.outer.x - z.x, dz = z.win.outer.z - z.z, d = Math.hypot(dx, dz);
       if (d < 1.2) { z.state = 'breach'; z.boardT = rand(0.6, 1.5); }
       else { mvx = dx / d; mvz = dz / d; moving = true; }
@@ -641,8 +862,8 @@ function updateZombies(dt) {
       z.face = Math.atan2(z.win.ix, z.win.iz);
       if (t >= 1) { z.state = 'chase'; z.y = 0; z.win.climber = null; }
     } else { // chase
-      z.losT -= dt;
-      if (z.losT <= 0) {
+      if (mode === 'hills') z.hasLos = true; // open ground: walk straight at them
+      else if ((z.losT -= dt) <= 0) {
         z.losT = rand(0.2, 0.35);
         z.hasLos = pd < 0.01 || rayWall(z.x, 1.0, z.z, pdx / pd, 0, pdz / pd, pd) >= pd - 0.01;
       }
@@ -660,16 +881,22 @@ function updateZombies(dt) {
         }
       }
       const dx = tx - z.x, dz = tz - z.z, d = Math.hypot(dx, dz);
-      if (pd > 0.95 && d > 0.01 && z.windup < 0) { mvx = dx / d; mvz = dz / d; moving = true; }
+      if (pd > 0.95 * z.reach && d > 0.01 && z.windup < 0) { mvx = dx / d; mvz = dz / d; moving = true; }
       else if (pd > 0.01) z.face = Math.atan2(pdx, pdz);
-      // attack
+      // attack (an exploder lights its fuse instead)
       z.atkCd -= dt;
-      if (z.windup < 0 && z.atkCd <= 0 && pd < 1.3) z.windup = 0.35;
+      if (z.windup < 0 && z.atkCd <= 0) {
+        if (z.type === 'exploder') { if (pd < 2) z.windup = 0.55; }
+        else if (pd < 1.3 * z.reach) z.windup = 0.35;
+      }
     }
 
     if (z.windup >= 0) {
       z.windup -= dt;
-      if (z.windup < 0 && z.state === 'chase') { z.atkCd = 0.9; if (pd < 1.7) hurtSurvivor(T, 20); }
+      if (z.windup < 0 && z.state === 'chase') {
+        if (z.type === 'exploder') { hostDamage(z, 1e6, false); continue; }
+        z.atkCd = 0.9; if (pd < 1.7 * z.reach) hurtSurvivor(T, z.dmg);
+      }
     }
 
     if (moving) {
@@ -681,12 +908,15 @@ function updateZombies(dt) {
       for (let j = 0; j < i; j++) {
         const o = zombies[j]; if (o.dead || o.state === 'climb') continue;
         const dx = z.x - o.x, dz = z.z - o.z, d2 = dx * dx + dz * dz;
-        if (d2 < 0.49 && d2 > 1e-6) { const d = Math.sqrt(d2), p = (0.7 - d) / d * 0.5; z.x += dx * p; z.z += dz * p; o.x -= dx * p; o.z -= dz * p; }
+        const gap = 0.35 * (z.scale + o.scale); // bigger zombies need more room
+        if (d2 < gap * gap && d2 > 1e-6) { const d = Math.sqrt(d2), p = (gap - d) / d * 0.5; z.x += dx * p; z.z += dz * p; o.x -= dx * p; o.z -= dz * p; }
       }
     }
     if (z.state === 'chase') {
-      if (pd < 0.7 && pd > 1e-4) { z.x = T.x - pdx / pd * 0.7; z.z = T.z - pdz / pd * 0.7; }
-      tmpP.x = z.x; tmpP.z = z.z; collideCircle(tmpP, ZOMBIE_R); z.x = tmpP.x; z.z = tmpP.z;
+      const keep = 0.7 * z.reach;
+      if (pd < keep && pd > 1e-4) { z.x = T.x - pdx / pd * keep; z.z = T.z - pdz / pd * keep; }
+      tmpP.x = z.x; tmpP.z = z.z; collideCircle(tmpP, ZOMBIE_R * z.scale); z.x = tmpP.x; z.z = tmpP.z;
+      if (mode === 'hills') z.y = hillsHeight(z.x, z.z);
     }
 
     z.moving = moving;
@@ -702,18 +932,19 @@ function setBoards(win, n) {
 // ray vs one zombie: returns { t, head } or null
 function rayZombie(ox, oy, oz, dx, dy, dz, z) {
   let best = null;
+  const s = z.scale; // a brute is a big target, a crawler a small one
   { // head (sphere)
-    const cx = ox - z.x, cy = oy - (z.y + 1.57), cz = oz - z.z;
-    const b = cx * dx + cy * dy + cz * dz, c = cx * cx + cy * cy + cz * cz - 0.26 * 0.26, disc = b * b - c;
+    const cx = ox - z.x, cy = oy - (z.y + 1.57 * s), cz = oz - z.z;
+    const b = cx * dx + cy * dy + cz * dz, c = cx * cx + cy * cy + cz * cz - 0.26 * 0.26 * s * s, disc = b * b - c;
     if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t > 0) best = { t, head: true }; }
   }
   { // body (upright cylinder)
     const a = dx * dx + dz * dz;
     if (a > 1e-8) {
-      const cx = ox - z.x, cz = oz - z.z, b = cx * dx + cz * dz, c = cx * cx + cz * cz - 0.36 * 0.36, disc = b * b - a * c;
+      const cx = ox - z.x, cz = oz - z.z, b = cx * dx + cz * dz, c = cx * cx + cz * cz - 0.36 * 0.36 * s * s, disc = b * b - a * c;
       if (disc >= 0) {
         const t = (-b - Math.sqrt(disc)) / a, y = oy + dy * t - z.y;
-        if (t > 0 && y >= 0 && y <= 1.4 && (!best || t < best.t)) best = { t, head: false };
+        if (t > 0 && y >= 0 && y <= 1.4 * s && (!best || t < best.t)) best = { t, head: false };
       }
     }
   }
@@ -728,8 +959,9 @@ const pkMat = { money: new THREE.MeshBasicMaterial({ color: 0x58d868 }), ammo: n
 let pkId = 0;
 function addPickup(id, kind, x, z, life, amount) {
   const mesh = new THREE.Mesh(pkGeo[kind], pkMat[kind]);
-  mesh.position.set(x, 0.5, z); scene.add(mesh);
-  pickups.push({ id, kind, x, z, mesh, life, amount });
+  const gy = groundAt(x, z);
+  mesh.position.set(x, gy + 0.5, z); scene.add(mesh);
+  pickups.push({ id, kind, x, z, gy, mesh, life, amount });
 }
 function removePickup(i) { scene.remove(pickups[i].mesh); pickups.splice(i, 1); }
 function spawnPickup(kind, x, z) {
@@ -750,7 +982,7 @@ function updatePickups(dt) {
   const mine = net.mode !== 'client', list = mine ? survivors() : null;
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i]; p.life -= dt;
-    p.mesh.rotation.y += dt * 2.5; p.mesh.position.y = 0.5 + Math.sin(p.life * 3) * 0.1;
+    p.mesh.rotation.y += dt * 2.5; p.mesh.position.y = p.gy + 0.5 + Math.sin(p.life * 3) * 0.1;
     p.mesh.visible = p.life > 5 || Math.floor(p.life * 6) % 2 === 0;
     if (!mine) continue; // in someone else's game the host says who took it and when it is gone
     let taker = null;
@@ -775,22 +1007,47 @@ function addTracer(from, to) {
   t.m.position.copy(from); t.m.lookAt(to); t.m.scale.z = from.distanceTo(to); t.m.visible = true; t.life = 0.05;
 }
 const bitGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
-const bitMat = { blood: new THREE.MeshBasicMaterial({ color: 0x8e1410 }), dust: new THREE.MeshBasicMaterial({ color: 0x9a9388 }) };
+const bitMat = { blood: new THREE.MeshBasicMaterial({ color: 0x8e1410 }), dust: new THREE.MeshBasicMaterial({ color: 0x9a9388 }), fire: new THREE.MeshBasicMaterial({ color: 0xff9a3a }) };
 const bits = [];
-for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(bitGeo, bitMat.blood); m.visible = false; scene.add(m); bits.push({ m, life: 0, vx: 0, vy: 0, vz: 0 }); }
+for (let i = 0; i < 120; i++) { const m = new THREE.Mesh(bitGeo, bitMat.blood); m.visible = false; scene.add(m); bits.push({ m, life: 0, vx: 0, vy: 0, vz: 0 }); }
 let bitI = 0;
-function burst(p, kind, n) {
+function burst(p, kind, n, force = 1) {
   for (let i = 0; i < n; i++) {
     const b = bits[bitI = (bitI + 1) % bits.length];
     b.m.material = bitMat[kind]; b.m.position.copy(p); b.m.visible = true; b.life = rand(0.25, 0.55);
-    b.vx = rand(-2, 2); b.vy = rand(0.5, 3); b.vz = rand(-2, 2);
+    b.vx = rand(-2, 2) * force; b.vy = rand(0.5, 3) * force; b.vz = rand(-2, 2) * force;
   }
+}
+// an exploder going off: a fireball, flying bits, a bang, and a shake if you are close
+const BOOM_TIME = 0.32, booms = [], vC = new THREE.Vector3();
+{
+  const geo = new THREE.SphereGeometry(1, 12, 8);
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
+    m.visible = false; scene.add(m); booms.push({ m, life: 0 });
+  }
+}
+let boomI = 0;
+function boomFx(x, y, z) {
+  const b = booms[boomI = (boomI + 1) % booms.length];
+  b.m.position.set(x, y, z); b.m.visible = true; b.life = BOOM_TIME;
+  vC.set(x, y, z); burst(vC, 'fire', 22, 2.4); burst(vC, 'blood', 8, 1.5);
+  const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+  sfx.boom(clamp(1.2 - d / 30, 0.1, 1));
+  if (d < 9 && inRun()) player.shake = Math.max(player.shake, 0.3 * (1 - d / 9));
 }
 function updateEffects(dt) {
   for (const t of tracers) if (t.life > 0 && (t.life -= dt) <= 0) t.m.visible = false;
   for (const b of bits) if (b.life > 0) {
     b.life -= dt; b.vy -= 9.8 * dt;
-    b.m.position.x += b.vx * dt; b.m.position.y = Math.max(0.03, b.m.position.y + b.vy * dt); b.m.position.z += b.vz * dt;
+    const p = b.m.position;
+    p.x += b.vx * dt; p.z += b.vz * dt; p.y = Math.max(groundAt(p.x, p.z) + 0.03, p.y + b.vy * dt);
+    if (b.life <= 0) b.m.visible = false;
+  }
+  for (const b of booms) if (b.life > 0) {
+    b.life -= dt;
+    const k = 1 - Math.max(0, b.life) / BOOM_TIME;
+    b.m.scale.setScalar(0.4 + Math.sqrt(k) * EXPLOSION.radius * 0.8); b.m.material.opacity = 0.8 * (1 - k);
     if (b.life <= 0) b.m.visible = false;
   }
 }
@@ -952,16 +1209,19 @@ function meleeStrike() {
   for (const z of zombies) {
     if (z.dead) continue;
     const dx = z.x - o.x, dz = z.z - o.z, d = Math.hypot(dx, dz);
-    if (d > def.range) continue;
+    if (d > def.range + 0.36 * (z.scale - 1)) continue; // reach is measured to the edge of the body
     const fl = Math.hypot(fwd.x, fwd.z) || 1, dot = d < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / (d * fl);
     if (dot < 0.72) continue;
-    if (d > 0.3 && rayWall(o.x, 1.5, o.z, dx / d, 0, dz / d, d) < d - 0.4) continue; // wall in the way
+    if (d > 0.3) { // something solid in the way?
+      if (mode === 'house') { if (rayWall(o.x, 1.5, o.z, dx / d, 0, dz / d, d) < d - 0.4) continue; }
+      else { const dy = z.y + z.scale - o.y, d3 = Math.hypot(d, dy); if (rayWall(o.x, o.y, o.z, dx / d3, dy / d3, dz / d3, d3) < d3 - 0.6) continue; }
+    }
     cands.push({ z, d });
   }
   cands.sort((a, b) => a.d - b.d);
   let killAny = false;
   for (let i = 0; i < Math.min(def.cleave, cands.length); i++) {
-    const z = cands[i].z; vB.set(z.x, z.y + 1.3, z.z); burst(vB, 'blood', 6);
+    const z = cands[i].z; vB.set(z.x, z.y + 1.3 * z.scale, z.z); burst(vB, 'blood', 6);
     if (damageZombie(z, def.dmg, false)) killAny = true;
   }
   if (cands.length) { showHit(killAny); sfx.stab(); player.shake = Math.max(player.shake, 0.07); }
@@ -1042,13 +1302,13 @@ function mySpawn() {
   return { x: spawnPoint.x + Math.cos(a) * 0.9, z: spawnPoint.z + Math.sin(a) * 0.9 };
 }
 function goDown() {
-  player.dead = true; player.hp = 0; mouseDown = false; adsWant = false; ads = 0;
+  player.dead = true; player.hp = 0; mouseDown = false; adsWant = false; ads = 0; benchOpen = false;
   vmRoot.visible = false; net.spec = null; net.meT = 0;
-  banner('YOU ARE DOWN', 'You are back in when your team clears this round');
+  banner('YOU ARE DOWN', 'A teammate can pay to revive you at the workbench between rounds');
 }
 function revivePlayer() {
   const s = mySpawn();
-  Object.assign(player, { dead: false, hp: 100, x: s.x, z: s.z, y: 0, vy: 0, vx: 0, vz: 0, recoil: 0, shake: 0 });
+  Object.assign(player, { dead: false, hp: 100, x: s.x, z: s.z, gy: groundAt(s.x, s.z), y: 0, vy: 0, vx: 0, vz: 0, recoil: 0, shake: 0 });
   vmRoot.visible = true; net.spec = null; net.meT = 0;
   toast('BACK IN THE FIGHT');
 }
@@ -1063,7 +1323,7 @@ function updateSpectate(dt) {
   if (!net.spec || net.spec.dead || net.spec.gone) { net.spec = null; nextSpectate(); }
   const t = net.spec;
   if (t) { camera.position.set(t.x, EYE + t.y, t.z); camera.rotation.set(clamp(t.pitch, -1.5, 1.5), t.yaw, 0); }
-  else { camera.position.set(player.x, 2.7, player.z); camera.rotation.set(-1.2, player.yaw, 0); } // nobody left to watch
+  else { camera.position.set(player.x, player.gy + 2.7, player.z); camera.rotation.set(-1.2, player.yaw, 0); } // nobody left to watch
   camera.updateMatrixWorld();
   setPrompt(t ? `You are down. Watching <b>${esc(t.name)}</b>${net.players.size > 1 ? ' (click to switch)' : ''}` : 'You are down');
 }
@@ -1086,6 +1346,7 @@ function updatePlayer(dt) {
   player.vx += (wx - player.vx) * k; player.vz += (wz - player.vz) * k;
   player.x += player.vx * dt; player.z += player.vz * dt;
   collideCircle(player, PLAYER_R);
+  player.gy = groundAt(player.x, player.z); // feet follow the hills; player.y is only the height of a jump
   const sp = Math.hypot(player.vx, player.vz);
   if (player.y > 0 || player.vy > 0) {
     player.vy -= GRAVITY * dt; player.y += player.vy * dt;
@@ -1095,21 +1356,72 @@ function updatePlayer(dt) {
   player.shake = Math.max(0, player.shake - dt);
   player.hurtFlash = Math.max(0, player.hurtFlash - dt * 1.6);
   const sh = player.shake * 0.12;
-  camera.position.set(player.x + rand(-sh, sh), EYE + player.y + Math.sin(player.bob) * 0.035 * Math.min(1, sp / 4) + rand(-sh, sh), player.z);
+  camera.position.set(player.x + rand(-sh, sh), EYE + player.gy + player.y + Math.sin(player.bob) * 0.035 * Math.min(1, sp / 4) + rand(-sh, sh), player.z);
   camera.rotation.set(clamp(player.pitch + player.recoil, -1.5, 1.5), player.yaw, 0);
   camera.updateMatrixWorld();
 }
 
 // ============================================================
-//  Interaction: barriers, ammo crate, health station
+//  Interaction: barriers, ammo crate, health station, workbench
 // ============================================================
+// ---- workbench: between rounds, money buys weapon upgrades and brings downed teammates back ----
+let benchOpen = false;
+const downedMates = () => [...net.players.values()].filter(rp => rp.dead);
+function buyUpgrade(slot) {
+  const melee = slot === 'melee', id = melee ? run.melee.id : run.guns[slot].id, lv = run.up[id] || 0;
+  if (lv >= MAX_UPGRADE) { sfx.deny(); return; }
+  const cost = upgradeCost(id, lv);
+  if (player.money < cost) { sfx.deny(); toast('NOT ENOUGH MONEY', '#c8372d'); return; }
+  player.money -= cost; run.up[id] = lv + 1;
+  const def = weaponStats(id, lv + 1);
+  if (melee) run.melee = { id, ...def };
+  else { const w = run.guns[slot]; w.mag += def.mag - w.def.mag; w.reserve += def.reserve - w.def.reserve; w.def = def; } // the extra rounds come with it
+  sfx.buy(); toast(def.name + '  LEVEL ' + (lv + 1), '#e8b93c');
+}
+function buyRevive(i) {
+  const rp = downedMates()[i]; if (!rp) return;
+  const cost = reviveCost(run.round);
+  if (player.money < cost) { sfx.deny(); toast('NOT ENOUGH MONEY', '#c8372d'); return; }
+  player.money -= cost; sfx.buy(); toast('REVIVING ' + rp.name.toUpperCase(), '#e8b93c');
+  if (net.mode === 'host') hostRevive(rp.id, null); else netSend(net.host, { t: 'revive', id: rp.id });
+}
+// host: put a downed player back on their feet, or hand the money back if that is no longer possible
+function hostRevive(id, payer) {
+  const rp = net.players.get(id);
+  let ok = run.breakT > 0;
+  if (ok && id === net.id) { ok = player.dead; if (ok) revivePlayer(); }
+  else if (ok) { ok = !!rp && rp.dead; if (ok) { rp.dead = false; rp.upAt = performance.now(); netSend(rp.conn, { t: 'up' }); } }
+  if (ok) return;
+  if (payer) netSend(payer.conn, { t: 'refund', a: reviveCost(run.round) }); else player.money += reviveCost(run.round);
+}
+function renderBench() {
+  const el = $('bench');
+  if (!benchOpen) { if (!el.hidden) el.hidden = true; return; }
+  const row = (key, name, detail, cost, max) => `<div class="row"><kbd>${key}</kbd><span class="nm">${name}</span><span class="dt">${detail}</span><b class="${max ? 'max' : player.money >= cost ? 'cost' : 'no'}">${max ? 'MAX' : '$' + cost}</b></div>`;
+  let html = `<div class="title">WORKBENCH <small>next round in ${Math.ceil(run.breakT)}s</small></div>`;
+  SLOTS.forEach((slot, i) => {
+    const melee = slot === 'melee', id = melee ? run.melee.id : run.guns[slot].id, lv = run.up[id] || 0, max = lv >= MAX_UPGRADE;
+    html += row(i + 1, `${esc(WEAPONS[id].name)} <i>${'★'.repeat(lv)}${'☆'.repeat(MAX_UPGRADE - lv)}</i>`,
+      max ? 'fully upgraded' : melee ? '+15% damage, more reach, faster swings' : '+15% damage, +10% ammo, faster reload', max ? 0 : upgradeCost(id, lv), max);
+  });
+  downedMates().slice(0, 5).forEach((rp, i) => { html += row(i + 4, 'Revive ' + esc(rp.name), 'back on their feet at the start', reviveCost(run.round), false); });
+  html += '<div class="foot">Press the number to buy &nbsp;·&nbsp; <kbd>F</kbd> close</div>';
+  if (hudCache.bench !== html) { hudCache.bench = html; el.innerHTML = html; }
+  el.hidden = false;
+}
+
 let promptHtml = '';
 function setPrompt(html) { if (html !== promptHtml) { promptHtml = html; $('prompt').innerHTML = html; } }
 function updateInteract(dt) {
   let html = '';
   let station = null;
   for (const s of stations) if (Math.hypot(s.x - player.x, s.z - player.z) < 2.3) station = s;
-  if (station) {
+  const atBench = !!station && station.kind === 'bench', onBreak = run.breakT > 0;
+  if (!atBench || !onBreak) benchOpen = false;
+  if (atBench) {
+    if (!onBreak) html = 'The workbench opens when the round is cleared';
+    else { if (keys._fTap) benchOpen = !benchOpen; if (!benchOpen) html = 'Press <kbd>F</kbd> to use the workbench'; }
+  } else if (station) {
     const cost = COST[station.kind], can = player.money >= cost;
     const full = station.kind === 'heal' ? player.hp >= 100 : SLOTS.slice(0, 2).every(sl => run.guns[sl].reserve >= run.guns[sl].def.reserve);
     const label = station.kind === 'heal' ? 'heal to full health' : 'refill all ammo';
@@ -1122,7 +1434,7 @@ function updateInteract(dt) {
         else for (const sl of ['primary', 'secondary']) run.guns[sl].reserve = run.guns[sl].def.reserve;
       } else sfx.deny();
     }
-  } else {
+  } else if (mode === 'house') {
     let win = null, best = 2.4;
     for (const w of windows) { const d = Math.hypot(w.inner.x - player.x, w.inner.z - player.z); if (d < best && w.boards < MAX_BOARDS) { best = d; win = w; } }
     if (win) {
@@ -1148,23 +1460,25 @@ function updateInteract(dt) {
 //  Rounds
 // ============================================================
 function startRound(n) {
-  run.toSpawn = teamZombies(n, teamSize()); run.spawnT = 2; run.breakT = 0;
-  if (net.mode) netBroadcast({ t: 'round', n, c: run.toSpawn });
-  roundIntro(n, run.toSpawn);
+  run.bossLeft = mode === 'hills' ? bossCount(n) : 0;
+  run.toSpawn = teamZombies(n, teamSize()) + run.bossLeft; run.spawnT = 2; run.breakT = 0;
+  if (net.mode) netBroadcast({ t: 'round', n, c: run.toSpawn, b: run.bossLeft });
+  roundIntro(n, run.toSpawn, run.bossLeft);
 }
-// what every player sees and gets when a round begins
-function roundIntro(n, count) {
-  run.round = n;
-  let sub = n === 1 ? 'They are coming through the windows' : count + ' zombies';
-  if (n > save.reached) {
-    save.reached = n; storeSave();
-    if (n % CHECKPOINT_EVERY === 0) sub = 'Checkpoint unlocked: you can start from round ' + n;
-  }
+// what every player sees and hears when a round begins
+function roundIntro(n, count, bosses) {
+  run.round = n; run.breakT = 0; benchOpen = false;
+  let sub = n === 1 ? (mode === 'hills' ? 'They are coming out of the ground' : 'They are coming through the windows') : count + ' zombies';
+  if (bosses) { sub = bosses > 1 ? bosses + ' BRUTES are coming' : 'A BRUTE is coming'; sfx.brute(); }
+  if (n > save.best[mode]) { save.best[mode] = n; storeSave(); }
   banner('ROUND ' + n, sub);
   sfx.round();
-  if (player.dead) revivePlayer();
 }
-function roundCleared(n) { banner('ROUND ' + n + ' CLEARED', 'Repair the barriers'); sfx.cleared(); }
+function roundCleared(n) {
+  const sec = BREAK_TIME + ' seconds: ';
+  banner('ROUND ' + n + ' CLEARED', sec + (mode === 'house' ? 'fix the barriers, visit the workbench' : 'restock and visit the workbench'));
+  sfx.cleared();
+}
 function updateRounds(dt) {
   if (run.breakT > 0) { if ((run.breakT -= dt) <= 0) startRound(run.round + 1); return; }
   let alive = 0; for (const z of zombies) if (!z.dead) alive++;
@@ -1172,9 +1486,9 @@ function updateRounds(dt) {
   if (run.toSpawn > 0) {
     run.spawnT -= dt;
     const k = teamSize();
-    if (run.spawnT <= 0 && alive < teamMaxAlive(run.round, k)) { spawnZombie(); run.toSpawn--; run.spawnT = teamSpawnDelay(run.round, k) * rand(0.7, 1.3); }
+    if (run.spawnT <= 0 && alive < teamMaxAlive(run.round, k)) { run.toSpawn -= spawnForRound(); run.spawnT = teamSpawnDelay(run.round, k) * rand(0.7, 1.3); }
   } else if (alive === 0) {
-    run.breakT = 7; roundCleared(run.round);
+    run.breakT = BREAK_TIME; roundCleared(run.round);
     if (net.mode) netBroadcast({ t: 'cleared', n: run.round });
   }
 }
@@ -1191,7 +1505,8 @@ function banner(big, small) { $('banner').innerHTML = `${big}<small>${small || '
 function updateHud(dt) {
   const holdMelee = run.cur === 'melee', w = holdMelee ? null : run.guns[run.cur];
   setText('hudRound', run.round);
-  setText('hudLeft', run.toSpawn + (run.alive || 0));
+  const left = run.toSpawn + (run.alive || 0);
+  setText('hudLeft', run.breakT > 0 ? 'Next round in ' + Math.ceil(run.breakT) + 's' : left + (left === 1 ? ' zombie left' : ' zombies left'));
   setText('hudMoney', player.money);
   setText('hudHp', Math.ceil(player.hp));
   $('hudHpFill').style.width = player.hp + '%';
@@ -1206,6 +1521,13 @@ function updateHud(dt) {
   toastT = Math.max(0, toastT - dt); $('toast').style.opacity = Math.min(1, toastT * 2);
   hitT = Math.max(0, hitT - dt); $('hitmarker').style.opacity = hitT > 0 ? 1 : 0;
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('show');
+  // health of the brutes on the field, as one bar
+  let bossHpNow = 0, bossHpMax = 0;
+  for (const z of zombies) if (z.type === 'brute' && !z.dead) { bossHpNow += Math.max(0, z.hp); bossHpMax += z.maxHp; }
+  const bar = $('bossBar');
+  if (bossHpMax > 0) { bar.hidden = false; $('bossFill').style.width = (bossHpNow / bossHpMax * 100).toFixed(1) + '%'; }
+  else if (!bar.hidden) bar.hidden = true;
+  renderBench();
   updateTeamHud(dt);
 }
 // top-right list of teammates with their health (multiplayer only)
@@ -1232,22 +1554,25 @@ function clearWorld() {
   for (const w of windows) { setBoards(w, MAX_BOARDS); w.climber = null; w.repairT = 0; w.tearT = BOARD_TIME; }
   for (const t of tracers) { t.m.visible = false; t.life = 0; }
   for (const b of bits) { b.m.visible = false; b.life = 0; }
+  for (const b of booms) { b.m.visible = false; b.life = 0; }
+  benchOpen = false;
 }
 // PLAY / START / PLAY AGAIN. In a room only the host can start, and that starts it for everyone.
 function startRun() {
   if (net.mode === 'client') return;
-  const opts = startOptions(save.reached), first = opts.includes(save.startRound) ? save.startRound : 1;
-  if (net.mode === 'host') { net.inGame = true; netBroadcast({ t: 'start', r: first }); }
-  beginRun(first);
+  if (net.mode === 'host') { net.inGame = true; netBroadcast({ t: 'start', r: 1, m: save.mode }); }
+  beginRun(1, save.mode);
 }
-function beginRun(first) {
-  initAudio(); clearWorld();
-  const sp = mySpawn();
-  Object.assign(player, { x: sp.x, z: sp.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false });
-  for (const rp of net.players.values()) Object.assign(rp, { dead: false, hp: 100, x: spawnPoint.x, z: spawnPoint.z, tx: spawnPoint.x, tz: spawnPoint.z, y: 0, ty: 0 });
+// first = the round to begin at (always 1, unless you join a game that is already going); m = which map
+function beginRun(first, m) {
+  initAudio(); setMode(m); clearWorld();
+  const sp = mySpawn(), gy = groundAt(spawnPoint.x, spawnPoint.z);
+  Object.assign(player, { x: sp.x, z: sp.z, gy: groundAt(sp.x, sp.z), y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false });
+  for (const rp of net.players.values()) Object.assign(rp, { dead: false, hp: 100, x: spawnPoint.x, z: spawnPoint.z, tx: spawnPoint.x, tz: spawnPoint.z, y: gy, ty: gy });
   const gun = id => { const def = weaponStats(id); return { id, def, mag: def.mag, reserve: def.reserve }; };
   run = {
-    round: 0, startRound: first, kills: 0, headshots: 0, toSpawn: 0, spawnT: 0, breakT: 0, alive: 0,
+    round: 0, kills: 0, headshots: 0, toSpawn: 0, bossLeft: 0, spawnT: 0, breakT: 0, alive: 0,
+    up: {}, // upgrade level of each weapon, bought at the workbench during this run
     guns: { primary: gun(save.loadout.primary), secondary: gun(save.loadout.secondary) },
     melee: { id: save.loadout.melee, ...weaponStats(save.loadout.melee) },
     cur: 'primary', fireCd: 0, reloadT: 0, switchT: 0, meleeT: 0, meleeDur: 0.3, meleeHit: true, meleeCd: 0, kickT: 0, flashT: 0,
@@ -1257,7 +1582,6 @@ function beginRun(first) {
   $('menu').hidden = true; $('over').hidden = true; $('pause').hidden = true; $('hud').hidden = false;
   vmRoot.visible = true;
   state = 'playing';
-  player.money = (first - 1) * CHECKPOINT_MONEY;
   if (net.mode === 'client') run.round = first; // the host announces the round right after
   else startRound(first);
   lockPointer();
@@ -1269,16 +1593,16 @@ function endRun() {
   for (const rp of net.players.values()) rp.model.g.visible = false;
   $('overTitle').innerHTML = net.mode ? 'GAME <span>OVER</span>' : 'YOU <span>DIED</span>';
   $('overNote').textContent = '';
-  const survived = Math.max(0, run.round - 1), gold = goldForRun(run.kills);
-  save.gold += gold; save.best = Math.max(save.best, survived); storeSave();
+  const survived = Math.max(0, run.round - 1);
   setTextRaw('overRound', survived); setTextRaw('overRoundLbl', survived === 1 ? 'round' : 'rounds');
-  setTextRaw('overKills', run.kills); setTextRaw('overHeads', run.headshots); setTextRaw('overGold', '+' + gold);
+  setTextRaw('overKills', run.kills); setTextRaw('overHeads', run.headshots); setTextRaw('overMode', MODES[mode].name);
+  benchOpen = false; $('bench').hidden = true; $('bossBar').hidden = true;
   $('hud').hidden = true; $('pause').hidden = true; $('over').hidden = false; vmRoot.visible = false;
   adsWant = false; ads = 0; applySettings();
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function setTextRaw(id, v) { $(id).textContent = v; }
-function toMenu() { clearWorld(); state = 'menu'; $('over').hidden = true; $('pause').hidden = true; $('hud').hidden = true; $('menu').hidden = false; vmRoot.visible = false; renderMenu(); }
+function toMenu() { clearWorld(); setMode(shownMode()); state = 'menu'; $('over').hidden = true; $('pause').hidden = true; $('hud').hidden = true; $('menu').hidden = false; vmRoot.visible = false; renderMenu(); }
 
 function lockPointer(retry) {
   // Chrome refuses to re-lock for about a second after Esc, so a resume click retries once
@@ -1300,7 +1624,7 @@ document.addEventListener('pointerlockchange', () => {
 const ROOM_PREFIX = 'zombie-survivor-room-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 6, SNAP_HZ = 15, ME_HZ = 20, NET_TIMEOUT = 12000;
 const PLAYER_COLORS = [0x4a90e2, 0xe2b03c, 0x5cc46a, 0xc66ad8, 0xe2733c, 0x3cc8c8];
-const Z_STATES = ['approach', 'breach', 'climb', 'chase'];
+const Z_STATES = ['approach', 'breach', 'climb', 'chase', 'rise'];
 const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 12);
 const myName = () => cleanName(save.name) || 'Player';
 const colorOf = id => PLAYER_COLORS[(id - 1) % PLAYER_COLORS.length];
@@ -1425,8 +1749,8 @@ function hostWelcome(conn, m) {
   netSend(conn, { t: 'welcome', id: rp.id, code: net.code });
   sendRoster();
   if (net.inGame && run && inRun()) { // the game is already going: drop them straight in
-    netSend(conn, { t: 'start', r: run.round });
-    netSend(conn, { t: 'round', n: run.round, c: run.toSpawn + (run.alive || 0) });
+    netSend(conn, { t: 'start', r: run.round, m: mode });
+    netSend(conn, { t: 'round', n: run.round, c: run.toSpawn + (run.alive || 0), b: 0 });
     toast(rp.name + ' joined');
   }
   refreshRoomUi();
@@ -1434,7 +1758,7 @@ function hostWelcome(conn, m) {
 function sendRoster() {
   const list = [[net.id, myName()]];
   for (const rp of net.players.values()) list.push([rp.id, rp.name]);
-  netBroadcast({ t: 'roster', p: list });
+  netBroadcast({ t: 'roster', p: list, m: save.mode }); // m: the map the host has picked
 }
 function dropPlayer(rp) {
   if (rp.gone) return;
@@ -1451,7 +1775,8 @@ function hostOnMessage(rp, m) {
     case 'me': {
       const d = m.d; if (!Array.isArray(d)) break;
       rp.tx = +d[0] || 0; rp.tz = +d[1] || 0; rp.ty = +d[2] || 0; rp.tyaw = +d[3] || 0; rp.tpitch = +d[4] || 0;
-      rp.hp = +d[5] || 0; rp.dead = !!d[6];
+      rp.hp = +d[5] || 0;
+      rp.dead = !!d[6] && performance.now() - (rp.upAt || 0) > 1500; // just revived: ignore reports sent before they heard about it
       break;
     }
     case 'hit': {
@@ -1463,6 +1788,7 @@ function hostOnMessage(rp, m) {
       break;
     }
     case 'shot': m.f = rp.id; netBroadcast(m, rp.id); remoteShot(m); break;
+    case 'revive': if (run) hostRevive(m.id, rp); break;
     case 'repair': {
       const w = windows[m.w]; if (!w || !run) break;
       if (w.boards < MAX_BOARDS) { setBoards(w, w.boards + 1); sfx.boardFix(); }
@@ -1505,6 +1831,7 @@ function clientOnMessage(m) {
     case 'bye': { const peer = net.peer; leaveRoom(); if (peer) mpStatus(String(m.m || 'The host turned you away.'), true); break; }
     case 'roster': {
       if (!Array.isArray(m.p)) break;
+      net.hostMode = MODES[m.m] ? m.m : 'house';
       const ids = new Set();
       for (const [id, name] of m.p) {
         if (id === net.id) continue;
@@ -1515,8 +1842,9 @@ function clientOnMessage(m) {
       refreshRoomUi();
       break;
     }
-    case 'start': net.inGame = true; beginRun(Math.max(1, m.r | 0)); break;
-    case 'round': if (run && inRun()) roundIntro(m.n | 0, m.c | 0); break;
+    case 'start': net.inGame = true; beginRun(Math.max(1, m.r | 0), MODES[m.m] ? m.m : 'house'); break;
+    case 'round': if (run && inRun()) roundIntro(m.n | 0, m.c | 0, m.b | 0); break;
+    case 'up': if (run && inRun() && player.dead) revivePlayer(); break; // a teammate paid to bring you back
     case 'cleared': if (run && inRun()) roundCleared(m.n | 0); break;
     case 's': if (run && inRun()) applySnapshot(m); break;
     case 'zd': { const z = net.zmap.get(m.id); if (z && !z.dead) killZombieFx(z, !!m.h); net.deadIds.add(m.id); break; }
@@ -1537,7 +1865,7 @@ function hostLost(msg) {
 function leaveRoom() {
   clearTimeout(net.joinTimer);
   const peer = net.peer;
-  net.peer = null; net.host = null; net.mode = null; net.code = ''; net.id = 1; net.inGame = false; net.spec = null; net.hitQ.length = 0;
+  net.peer = null; net.host = null; net.mode = null; net.hostMode = null; net.code = ''; net.id = 1; net.inGame = false; net.spec = null; net.hitQ.length = 0;
   for (const id of [...net.players.keys()]) removeRemote(id);
   if (peer) try { peer.destroy(); } catch (e) { /* ignore */ }
   mpStatus(''); refreshRoomUi();
@@ -1547,18 +1875,18 @@ function leaveRoom() {
 function buildSnapshot() {
   const zs = [];
   for (const z of zombies) {
-    if (!z.dead) zs.push(z.id, r2(z.x), r2(z.z), r2(z.y), r2(z.face), Z_STATES.indexOf(z.state), (z.runner ? 1 : 0) | (z.windup >= 0 ? 2 : 0) | (z.moving ? 4 : 0), windows.indexOf(z.win), Math.ceil(z.hp));
+    if (!z.dead) zs.push(z.id, r2(z.x), r2(z.z), r2(z.y), r2(z.face), Z_STATES.indexOf(z.state), (z.windup >= 0 ? 2 : 0) | (z.moving ? 4 : 0), windows.indexOf(z.win), Math.ceil(z.hp), ZTYPE_IDS.indexOf(z.type));
   }
-  const ps = [[net.id, r2(player.x), r2(player.z), r2(player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0]];
+  const ps = [[net.id, r2(player.x), r2(player.z), r2(player.gy + player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0]];
   for (const rp of net.players.values()) ps.push([rp.id, r2(rp.tx), r2(rp.tz), r2(rp.ty), r2(rp.tyaw), r2(rp.tpitch), rp.hp, rp.dead ? 1 : 0]);
   const ks = [];
   for (const p of pickups) ks.push(p.id, p.kind === 'ammo' ? 1 : 0, r2(p.x), r2(p.z), r2(p.life));
-  return { t: 's', l: run.toSpawn + (run.alive || 0), w: windows.map(w => w.boards), z: zs, p: ps, k: ks };
+  return { t: 's', l: run.toSpawn + (run.alive || 0), b: Math.ceil(Math.max(0, run.breakT)), w: mode === 'house' ? windows.map(w => w.boards) : [], z: zs, p: ps, k: ks };
 }
 function applySnapshot(s) {
   if (!Array.isArray(s.z) || !Array.isArray(s.w) || !Array.isArray(s.p) || !Array.isArray(s.k)) return;
-  run.toSpawn = s.l | 0; run.alive = 0;
-  for (let i = 0; i < windows.length; i++) {
+  run.toSpawn = s.l | 0; run.alive = 0; run.breakT = s.b | 0;
+  for (let i = 0; i < windows.length && i < s.w.length; i++) {
     const w = windows[i], n = s.w[i] | 0;
     if (n === w.boards) continue;
     if (net.synced) { if (n < w.boards) sfx.boardBreak(); else sfx.boardFix(); }
@@ -1567,13 +1895,13 @@ function applySnapshot(s) {
   net.synced = true;
   // zombies
   const seen = net.seen, a = s.z; seen.clear();
-  for (let i = 0; i + 8 < a.length; i += 9) {
+  for (let i = 0; i + 9 < a.length; i += 10) {
     const id = a[i], flags = a[i + 6]; seen.add(id);
     let z = net.zmap.get(id);
     if (!z) {
       if (net.deadIds.has(id)) continue; // already shot on this screen; the host just has not heard yet
-      z = newZombie(id, windows[a[i + 7]] || windows[0], a[i + 1], a[i + 2], !!(flags & 1));
-      z.face = z.g.rotation.y = a[i + 4]; net.zmap.set(id, z);
+      z = newZombie(id, windows[a[i + 7]] || null, a[i + 1], a[i + 2], ZTYPE_IDS[a[i + 9]]);
+      z.face = z.g.rotation.y = a[i + 4]; z.y = z.py = a[i + 3]; z.hp = z.maxHp = a[i + 8]; net.zmap.set(id, z);
     }
     if (z.dead) continue;
     z.px = z.x; z.pz = z.z; z.py = z.y; z.tx = a[i + 1]; z.tz = a[i + 2]; z.ty = a[i + 3]; z.lerpT = 0;
@@ -1606,7 +1934,7 @@ function netTick(dt) {
     if (net.hitQ.length) { netSend(net.host, { t: 'hit', h: net.hitQ }); net.hitQ = []; }
     if ((net.meT -= dt) <= 0) {
       net.meT = 1 / ME_HZ;
-      netSend(net.host, { t: 'me', d: [r2(player.x), r2(player.z), r2(player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0] });
+      netSend(net.host, { t: 'me', d: [r2(player.x), r2(player.z), r2(player.gy + player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0] });
     }
   }
 }
@@ -1653,7 +1981,7 @@ function refreshRoomUi() {
   $('btnQuit').textContent = net.mode === 'host' ? 'End game for everyone' : client ? 'Leave game' : 'End run';
   $('pauseTitle').textContent = inRoom ? 'MENU' : 'PAUSED';
   $('pauseNote').hidden = !inRoom;
-  $('startFrom').style.display = client ? 'none' : '';
+  renderModes();
 }
 $('mpName').value = cleanName(save.name);
 $('mpName').addEventListener('input', e => { save.name = cleanName(e.target.value); storeSave(); });
@@ -1666,59 +1994,40 @@ window.addEventListener('pagehide', () => { if (net.peer) try { net.peer.destroy
 // ============================================================
 //  Menu / armory
 // ============================================================
-function renderMenu() {
-  $('menuGold').textContent = save.gold; $('menuBest').textContent = save.reached;
-  const opts = startOptions(save.reached), sf = $('startFrom');
-  if (!opts.includes(save.startRound)) save.startRound = 1;
-  sf.innerHTML = '<span>Start from round</span>';
-  for (const r of opts) {
+// The map the menu shows: your own pick, or the host's when you joined a room.
+const shownMode = () => net.mode === 'client' && net.hostMode ? net.hostMode : save.mode;
+function renderModes() {
+  const root = $('modes'), cur = shownMode(), client = net.mode === 'client';
+  root.innerHTML = '';
+  for (const id in MODES) {
     const b = document.createElement('button');
-    b.textContent = r; b.className = r === save.startRound ? 'on' : '';
-    b.addEventListener('click', () => { save.startRound = r; storeSave(); renderMenu(); });
-    sf.appendChild(b);
+    b.className = 'mode' + (id === cur ? ' on' : ''); b.disabled = client && id !== cur;
+    b.innerHTML = `<b>${MODES[id].name}</b><span>${MODES[id].desc}</span><small>Best: round ${save.best[id] | 0}</small>`;
+    b.addEventListener('click', () => {
+      if (net.mode === 'client' || save.mode === id) return; // in a room the host picks the map
+      save.mode = id; storeSave(); initAudio(); sfx.buy();
+      if (net.mode === 'host') sendRoster();
+      renderModes();
+    });
+    root.appendChild(b);
   }
-  const next = opts[opts.length - 1] === 1 ? CHECKPOINT_EVERY : opts[opts.length - 1] + CHECKPOINT_EVERY;
-  sf.insertAdjacentHTML('beforeend', `<span class="hint">Reach round ${next} to unlock the next checkpoint</span>`);
+  $('modeHint').textContent = client ? 'The host picks the map.' : '';
+  if (state === 'menu' && mode !== cur) setMode(cur); // the menu background shows the picked map
+}
+function renderMenu() {
   const root = $('armory'); root.innerHTML = '';
   for (const slot of SLOTS) {
     const title = document.createElement('div'); title.className = 'slot-title'; title.textContent = SLOT_LABEL[slot]; root.appendChild(title);
     const wrap = document.createElement('div'); wrap.className = 'cards'; root.appendChild(wrap);
     for (const id in WEAPONS) {
       const d = WEAPONS[id]; if (d.slot !== slot) continue;
-      const owned = save.owned.includes(id), equipped = save.loadout[slot] === id;
-      const u = weaponStats(id), lv = u.level;
+      const equipped = save.loadout[slot] === id, u = weaponStats(id); // every weapon is free to pick
       const b = document.createElement('div');
-      b.className = 'card ' + (equipped ? 'equipped' : owned ? 'owned' : 'locked' + (save.gold < d.price ? ' poor' : ''));
+      b.className = 'card ' + (equipped ? 'equipped' : 'owned');
       const stats = slot === 'melee' ? `DMG ${u.dmg} · reach ${u.range}m` : `DMG ${u.dmg}${u.pellets > 1 ? '×' + u.pellets : ''} · ${u.rpm} rpm · ${u.mag}/${u.reserve}`;
       b.innerHTML = `<span class="nm">${d.name}</span><span class="ds">${d.desc}</span><span class="st">${stats}</span>` +
-        (owned ? `<span class="lv" title="Upgrade level ${lv} of ${MAX_UPGRADE}">${'★'.repeat(lv)}${'☆'.repeat(MAX_UPGRADE - lv)}</span>` : '') +
-        `<span class="tag">${equipped ? '✔ Equipped' : owned ? 'Click to equip' : 'Buy · ' + d.price + ' gold'}</span>`;
-      b.addEventListener('click', () => {
-        initAudio();
-        if (!owned) {
-          if (save.gold < d.price) { sfx.deny(); return; }
-          save.gold -= d.price; save.owned.push(id);
-        }
-        save.loadout[slot] = id; storeSave(); sfx.buy(); renderMenu();
-      });
-      if (owned) {
-        const up = document.createElement('button');
-        if (lv >= MAX_UPGRADE) { up.className = 'up max'; up.textContent = 'Fully upgraded'; }
-        else {
-          const cost = upgradeCost(id, lv);
-          up.className = 'up' + (save.gold < cost ? ' poor' : '');
-          up.textContent = `Upgrade · ${cost} gold`;
-          up.title = slot === 'melee' ? '+15% damage, +4% reach, faster swings' : '+15% damage, +10% ammo, faster reload';
-        }
-        up.addEventListener('click', e => {
-          e.stopPropagation(); initAudio();
-          if (lv >= MAX_UPGRADE) return;
-          const cost = upgradeCost(id, lv);
-          if (save.gold < cost) { sfx.deny(); return; }
-          save.gold -= cost; save.upgrades[id] = lv + 1; storeSave(); sfx.buy(); renderMenu();
-        });
-        b.appendChild(up);
-      }
+        `<span class="tag">${equipped ? '✔ Equipped' : 'Click to equip'}</span>`;
+      b.addEventListener('click', () => { initAudio(); save.loadout[slot] = id; storeSave(); sfx.buy(); renderMenu(); });
       wrap.appendChild(b);
     }
   }
@@ -1787,6 +2096,10 @@ document.addEventListener('keydown', e => {
   if (player.dead) return; // down and watching a teammate
   if (e.code === 'KeyF') keys._fTap = true;
   else if (e.code === 'KeyR') startReload();
+  else if (benchOpen && /^Digit[1-8]$/.test(e.code)) { // at the workbench the number keys buy
+    const n = +e.code.slice(5);
+    if (n <= 3) buyUpgrade(SLOTS[n - 1]); else buyRevive(n - 4);
+  }
   else if (e.code === 'Digit1') switchTo('primary');
   else if (e.code === 'Digit2') switchTo('secondary');
   else if (e.code === 'Digit3') switchTo('melee');
@@ -1833,9 +2146,9 @@ function step(dt) {
   } else if (state === 'menu' || state === 'over') {
     // slow fly-around behind the menu
     menuAngle += dt * 0.07;
-    const cx = COLS * CELL / 2, cz = ROWS * CELL / 2;
-    camera.position.set(cx + Math.cos(menuAngle) * 34, 7, cz + Math.sin(menuAngle) * 28);
-    camera.lookAt(cx, 1.5, cz);
+    const hills = mode === 'hills', cx = hills ? 0 : COLS * CELL / 2, cz = hills ? 0 : ROWS * CELL / 2;
+    camera.position.set(cx + Math.cos(menuAngle) * 34, hills ? 16 : 7, cz + Math.sin(menuAngle) * 28);
+    camera.lookAt(cx, hills ? CAMP_Y : 1.5, cz);
     if (state === 'over') { updateZombies(dt); updateEffects(dt); }
   }
 }
@@ -1851,5 +2164,6 @@ renderMenu();
 requestAnimationFrame(frame);
 
 // small hook for debugging from the console
-window.__zombieSurvivor = { get ads() { return ads; }, camera, player, zombies, windows, save, get run() { return run; }, get state() { return state; }, hurtPlayer, spawnZombie, net, pickups, hostRoom, joinRoom, leaveRoom };
+window.__zombieSurvivor = { get ads() { return ads; }, camera, player, zombies, windows, save, get run() { return run; }, get state() { return state; }, hurtPlayer, spawnZombie, net, pickups, hostRoom, joinRoom, leaveRoom,
+  get mode() { return mode; }, get benchOpen() { return benchOpen; }, stationsOf: m => STATIONS[m], hillsHeight, hillObstacles, hostDamage };
 })();
