@@ -20,6 +20,8 @@
       <div class="left"><span id="hudLeft">0</span> zombies left</div>
     </div>
 
+    <div class="hud-box top-right" id="hudTeam" hidden></div>
+
     <div class="hud-box bottom-left">
       <div class="money">$<span id="hudMoney">0</span></div>
       <div class="hpbar"><div id="hudHpFill"></div><span id="hudHp">100</span></div>
@@ -53,6 +55,24 @@
       </div>
       <div id="startFrom"></div>
 
+      <h2>Multiplayer <small>— co-op with friends: one of you hosts, the others type the room code</small></h2>
+      <div id="mp">
+        <div id="mpJoin">
+          <label>Your name <input id="mpName" type="text" maxlength="12" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+          <button id="btnHost">Host a game</button>
+          <span class="or">or</span>
+          <input id="mpCode" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code">
+          <button id="btnJoin">Join</button>
+        </div>
+        <div id="mpRoom" hidden>
+          <div class="room-code"><span class="lbl">Room code</span> <b id="mpRoomCode">----</b></div>
+          <ul id="mpPlayers"></ul>
+          <p id="mpHint"></p>
+          <button id="btnLeave">Leave room</button>
+        </div>
+        <p id="mpStatus"></p>
+      </div>
+
       <h2>Loadout <small>— click to equip, buy or upgrade with gold (1 gold per zombie killed)</small></h2>
       <div id="armory"></div>
 
@@ -76,7 +96,8 @@
   <!-- ============ PAUSE ============ -->
   <div id="pause" class="overlay" hidden>
     <div class="panel small">
-      <h1 class="logo">PAUSED</h1>
+      <h1 class="logo" id="pauseTitle">PAUSED</h1>
+      <p id="pauseNote" class="note" hidden>A multiplayer game keeps going while this menu is open.</p>
       <div class="settings"></div>
       <button id="btnResume" class="big">RESUME</button>
       <button id="btnQuit">End run</button>
@@ -86,7 +107,8 @@
   <!-- ============ GAME OVER ============ -->
   <div id="over" class="overlay" hidden>
     <div class="panel small">
-      <h1 class="logo">YOU <span>DIED</span></h1>
+      <h1 class="logo" id="overTitle">YOU <span>DIED</span></h1>
+      <p id="overNote" class="note"></p>
       <p class="result">You survived <b id="overRound">0</b> <span id="overRoundLbl">rounds</span></p>
       <ul class="stats">
         <li><span>Kills</span><b id="overKills">0</b></li>
@@ -99,6 +121,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -37,6 +37,29 @@ button.big:hover { background: #dd4539; }
 #startFrom button { padding: 5px 14px; font-weight: 700; }
 #startFrom button.on { background: var(--red); border-color: #e2584e; }
 #startFrom .hint { color: #7d8088; }
+button:disabled, button.big:disabled { opacity: .5; cursor: default; background: #23272e; border-color: var(--line); }
+
+/* ---------- Multiplayer lobby ---------- */
+#mp input { font: inherit; color: #e8e4da; background: #191c22; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; user-select: text; }
+#mp input:focus { outline: none; border-color: rgba(255,255,255,.4); }
+#mpJoin { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: #a9a59b; }
+#mpJoin label { display: flex; align-items: center; gap: 8px; }
+#mpName { width: 130px; }
+#mpCode { width: 84px; text-align: center; text-transform: uppercase; letter-spacing: 3px; font-weight: 700; }
+#mpJoin .or { color: #7d8088; }
+#mpRoom { background: #191c22; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+.room-code { font-size: 13px; color: #8d9099; }
+.room-code b { font: 900 34px Impact, "Arial Black", sans-serif; letter-spacing: 8px; color: var(--gold); margin-left: 10px; vertical-align: middle; user-select: text; }
+#mpPlayers { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+#mpPlayers li { display: flex; align-items: center; gap: 7px; }
+#mpPlayers i, .mate i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+#mpPlayers small { color: #7d8088; }
+#mpHint { margin: 0 0 10px; font-size: 13px; color: #a9a59b; }
+#mpStatus { margin: 8px 0 0; min-height: 18px; font-size: 13px; color: #a9a59b; }
+#mpStatus.bad { color: #e2584e; }
+.note { margin: 6px 0 0; font-size: 13px; color: #a9a59b; }
+#overNote:empty { display: none; }
+
 .slot-title { font-size: 12px; color: #8d9099; text-transform: uppercase; letter-spacing: 1px; margin: 12px 0 6px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .card { text-align: left; background: #191c22; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
@@ -95,6 +118,14 @@ kbd { display: inline-block; background: #2a2e36; border: 1px solid #3c414b; bor
 .top-left { left: 0; top: 0; }
 .bottom-left { left: 0; bottom: 0; }
 .bottom-right { right: 0; bottom: 0; text-align: right; }
+.top-right { right: 0; top: 0; min-width: 190px; font-size: 14px; }
+.top-right .room { font-size: 11px; letter-spacing: 1px; color: #8d9099; text-align: right; margin-bottom: 4px; }
+.top-right .room b { color: var(--gold); letter-spacing: 2px; }
+.mate { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.mate span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate b { font-variant-numeric: tabular-nums; }
+.mate.down { opacity: .55; }
+.mate.down b { color: var(--red); }
 .round { font: 900 34px Impact, "Arial Black", sans-serif; color: var(--red); letter-spacing: 2px; }
 .round .lbl { font-size: 16px; color: #e8e4da; }
 .left { font-size: 13px; color: #c9c5ba; }

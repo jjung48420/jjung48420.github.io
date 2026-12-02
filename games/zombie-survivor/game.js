@@ -121,7 +121,7 @@ function startOptions(reached) {
 // ============================================================
 const SAVE_KEY = 'zombiesurvivor_save_v1', OLD_SAVE_KEY = 'boardedup_save_v1';
 function loadSave() {
-  const base = { gold: 0, best: 0, owned: ['smg', 'pistol', 'knife'], loadout: { primary: 'smg', secondary: 'pistol', melee: 'knife' }, sens: 1, vol: 0.6, fov: 75, invertY: false, reached: 0, startRound: 1, upgrades: {}, zoomSens: 0.6, zoomToggle: false };
+  const base = { gold: 0, best: 0, owned: ['smg', 'pistol', 'knife'], loadout: { primary: 'smg', secondary: 'pistol', melee: 'knife' }, sens: 1, vol: 0.6, fov: 75, invertY: false, reached: 0, startRound: 1, upgrades: {}, zoomSens: 0.6, zoomToggle: false, name: '' };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY));
     if (s && typeof s === 'object') {
@@ -155,6 +155,8 @@ const cellAt = (c, r) => (r < 0 || r >= ROWS || c < 0 || c >= COLS) ? ' ' : MAP[
 const isSolid = (c, r) => '#WCAH'.includes(cellAt(c, r));
 const cellOf = v => Math.floor(v / CELL);
 const cellCenter = i => (i + 0.5) * CELL;
+const r2 = v => Math.round(v * 100) / 100;
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 // Pushes a circle out of solid map cells.
 function collideCircle(p, rad) {
@@ -227,10 +229,10 @@ function tone(f0, f1, dur, gain, type = 'sine', delay = 0) {
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
 }
 const sfx = {
-  shot(def) {
+  shot(def, vol = 1) { // vol < 1 for a teammate firing somewhere else in the house
     const big = def.dmg * def.pellets;
-    noise(0.12 + big / 900, 1400 + 60000 / (big + 40), 0.45 + Math.min(0.4, big / 400));
-    tone(170, 45, 0.1 + big / 1200, 0.5);
+    noise(0.12 + big / 900, 1400 + 60000 / (big + 40), (0.45 + Math.min(0.4, big / 400)) * vol);
+    tone(170, 45, 0.1 + big / 1200, 0.5 * vol);
   },
   empty() { tone(900, 600, 0.03, 0.12, 'square'); },
   reload(def) { tone(500, 300, 0.04, 0.12, 'square'); noise(0.05, 2500, 0.15, 'highpass'); tone(700, 500, 0.04, 0.14, 'square', def.reload * 0.8); noise(0.06, 3000, 0.18, 'highpass', def.reload * 0.8); },
@@ -413,14 +415,14 @@ let spawnPoint = { x: 0, z: 0 };
 })();
 
 // ============================================================
-//  Flow field: every indoor cell knows its distance to the player
+//  Flow fields: for each survivor, every indoor cell knows its distance to them
 // ============================================================
-const flow = new Int16Array(COLS * ROWS);
-let flowCell = -1;
-function updateFlow() {
-  const pc = clamp(cellOf(player.x), 0, COLS - 1), pr = clamp(cellOf(player.z), 0, ROWS - 1), idx = pr * COLS + pc;
-  if (idx === flowCell) return;
-  flowCell = idx; flow.fill(-1);
+function updateFlowFor(t) {
+  if (!t.flow) { t.flow = new Int16Array(COLS * ROWS); t.flowCell = -1; }
+  const flow = t.flow;
+  const pc = clamp(cellOf(t.x), 0, COLS - 1), pr = clamp(cellOf(t.z), 0, ROWS - 1), idx = pr * COLS + pc;
+  if (idx === t.flowCell) return;
+  t.flowCell = idx; flow.fill(-1);
   const queue = [idx]; flow[idx] = 0;
   for (let h = 0; h < queue.length; h++) {
     const i = queue[h], c = i % COLS, r = (i / COLS) | 0;
@@ -432,16 +434,36 @@ function updateFlow() {
     }
   }
 }
-const flowAt = (c, r) => (c < 0 || r < 0 || c >= COLS || r >= ROWS) ? -1 : flow[r * COLS + c];
+function updateFlow() { for (const t of survivors()) updateFlowFor(t); }
+const flowAt = (t, c, r) => (!t.flow || c < 0 || r < 0 || c >= COLS || r >= ROWS) ? -1 : t.flow[r * COLS + c];
 
 // ============================================================
 //  Game state
 // ============================================================
 let state = 'menu'; // menu | playing | paused | over
-const player = { x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0 };
+const player = { x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false };
 let run = null;
 const zombies = [], pickups = [];
 const keys = Object.create(null);
+
+// Multiplayer session (see the Multiplayer section). mode is null when playing alone, else 'host' or 'client'.
+const net = { mode: null, peer: null, host: null, code: '', id: 1, nextId: 2, players: new Map(), inGame: false,
+  snapT: 0, meT: 0, pingAt: 0, lastSeen: 0, joinTimer: 0, synced: false, hitQ: [], zmap: new Map(), deadIds: new Set(), seen: new Set(), spec: null, teamT: 0 };
+// A run is live while playing. A multiplayer run cannot stop for one person, so it carries on behind the pause menu.
+const inRun = () => state === 'playing' || (state === 'paused' && net.mode !== null);
+// Everyone the zombies can go after: just you when alone, the whole team when you host.
+const survivorList = [];
+function survivors() {
+  survivorList.length = 0;
+  if (!player.dead) survivorList.push(player);
+  if (net.mode === 'host') for (const rp of net.players.values()) if (!rp.dead) survivorList.push(rp);
+  return survivorList;
+}
+// more players, more zombies
+const teamSize = () => net.mode === 'host' ? net.players.size + 1 : 1;
+const teamZombies = (r, k) => Math.round(zombiesForRound(r) * (1 + 0.75 * (k - 1)));
+const teamMaxAlive = (r, k) => Math.min(Math.round(maxAliveForRound(r) * (1 + 0.35 * (k - 1))), 44);
+const teamSpawnDelay = (r, k) => spawnDelayForRound(r) / (1 + 0.5 * (k - 1));
 let mouseDown = false, triggerFresh = false;
 // Aiming down sights (right mouse button). adsWant is what the player asks for, ads is the 0..1 blend.
 let adsWant = false, ads = 0;
@@ -462,9 +484,10 @@ const zPants = [M(0x24262c), M(0x2e2a24), M(0x1f2a33)];
 const zEye = new THREE.MeshBasicMaterial({ color: 0xff3020 });
 const pick = a => a[(Math.random() * a.length) | 0];
 
-function makeZombieModel() {
+function makeZombieModel(seed) {
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
-  const skin = pick(zSkin), cloth = pick(zCloth), pants = pick(zPants);
+  // the look comes from the zombie's number, so every player sees the same zombie
+  const skin = zSkin[seed % zSkin.length], cloth = zCloth[(seed * 3 + 1) % zCloth.length], pants = zPants[((seed / 3) | 0) % zPants.length];
   const torso = new THREE.Mesh(zGeo.torso, cloth); torso.position.y = 1.08; torso.rotation.x = 0.15;
   const head = new THREE.Mesh(zGeo.head, skin); head.position.set(0, 1.56, 0.06);
   const eyeL = new THREE.Mesh(zGeo.eye, zEye); eyeL.position.set(-0.08, 1.6, 0.235);
@@ -477,33 +500,52 @@ function makeZombieModel() {
   return { g, head, eyeL, eyeR, armL, armR, legL, legR };
 }
 
-function spawnZombie() {
-  const win = pick(windows);
-  const m = makeZombieModel();
-  const out = rand(13, 20), lat = rand(-6, 6);
-  const runner = Math.random() < runnerShareForRound(run.round);
+let zId = 0;
+function newZombie(id, win, x0, z0, runner) {
   const z = {
-    ...m, win, x: win.outer.x - win.ix * out + win.iz * lat, z: win.outer.z - win.iz * out + win.ix * lat, y: 0,
+    ...makeZombieModel(id), id, win, x: x0, z: z0, y: 0,
     hp: ZOMBIE_HP, runner, speed: runner ? rand(3.5, 4.2) : rand(1.4, 2.0),
     state: 'approach', anim: rand(0, 6), face: 0, boardT: 0, climbT: 0, atkCd: 0, windup: -1, losT: 0, hasLos: false,
-    dead: false, deadT: 0, groanT: rand(2, 8),
+    dead: false, deadT: 0, groanT: rand(2, 8), tgt: null, retargetT: 0, moving: false,
+    px: x0, pz: z0, py: 0, tx: x0, tz: z0, ty: 0, lerpT: 1, // where the host says it is (only used when you joined someone's game)
   };
-  z.g.position.set(z.x, 0, z.z); scene.add(z.g); zombies.push(z);
+  z.g.position.set(x0, 0, z0); scene.add(z.g); zombies.push(z);
+  return z;
+}
+function spawnZombie() {
+  const win = pick(windows), out = rand(13, 20), lat = rand(-6, 6);
+  newZombie(++zId, win, win.outer.x - win.ix * out + win.iz * lat, win.outer.z - win.iz * out + win.ix * lat, Math.random() < runnerShareForRound(run.round));
 }
 
+// what a kill looks like: the body drops, and a headshot takes the head off
+function killZombieFx(z, head) {
+  z.dead = true; z.deadT = 0;
+  if (head) {
+    z.head.visible = z.eyeL.visible = z.eyeR.visible = false;
+    vB.set(z.x, z.y + 1.57, z.z); burst(vB, 'blood', 14);
+  }
+}
+// Damage dealt by this player. Returns true when it kills.
 function damageZombie(z, dmg, head) {
+  if (z.dead) return false;
+  if (net.mode === 'client') {
+    // the host owns the zombies: report the hit, and show the kill right away instead of waiting for the answer
+    z.hp -= dmg; net.hitQ.push(z.id, dmg, head ? 1 : 0);
+    if (z.hp > 0) return false;
+    killZombieFx(z, head); net.deadIds.add(z.id);
+  } else if (!hostDamage(z, dmg, head)) return false;
+  run.kills++;
+  if (head) { run.headshots++; player.money += HEADSHOT_BONUS; }
+  return true;
+}
+// The zombie's real health (your own game, or the game you host). Returns true when it kills.
+function hostDamage(z, dmg, head) {
   if (z.dead) return false;
   z.hp -= dmg;
   if (z.hp > 0) return false;
-  z.dead = true; z.deadT = 0;
+  killZombieFx(z, head);
   if (z.win.climber === z) z.win.climber = null;
-  run.kills++;
-  if (head) { // the head comes off
-    run.headshots++;
-    z.head.visible = z.eyeL.visible = z.eyeR.visible = false;
-    vB.set(z.x, z.y + 1.57, z.z); burst(vB, 'blood', 14);
-    player.money += HEADSHOT_BONUS;
-  }
+  if (net.mode) netBroadcast({ t: 'zd', id: z.id, h: head ? 1 : 0 });
   // drops: outdoor kills land just inside that zombie's window so they can always be collected
   const inside = z.state === 'chase';
   const px = inside ? z.x : z.win.inner.x + rand(-0.5, 0.5), pz = inside ? z.z : z.win.inner.z + rand(-0.5, 0.5);
@@ -513,21 +555,70 @@ function damageZombie(z, dmg, head) {
   return true;
 }
 
+// a zombie goes after whoever is the shortest walk away
+function pickTarget(z, list) {
+  let best = null, bd = Infinity;
+  for (const t of list) {
+    let d = Math.hypot(t.x - z.x, t.z - z.z);
+    if (z.state === 'chase') { const f = flowAt(t, cellOf(z.x), cellOf(z.z)); if (f >= 0) d = f * CELL + d * 0.01; }
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+function hurtSurvivor(t, dmg) { if (t === player) hurtPlayer(dmg); else if (t.conn) netSend(t.conn, { t: 'hurt', d: dmg }); }
+
+// a dead zombie falls over and sinks into the floor; true once it is gone
+function updateCorpse(z, dt) {
+  z.deadT += dt;
+  z.g.rotation.x = -Math.min(1, z.deadT / 0.35) * Math.PI / 2;
+  if (z.deadT > 1.6) z.g.position.y = z.y - (z.deadT - 1.6) * 0.5;
+  if (z.deadT <= 2.6) return false;
+  scene.remove(z.g); net.zmap.delete(z.id);
+  return true;
+}
+function animateZombie(z, dt, moving) {
+  let dr = z.face - z.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+  z.g.rotation.y += dr * Math.min(1, dt * 10);
+  z.g.position.set(z.x, z.y, z.z);
+  const sw = Math.sin(z.anim) * (moving ? 0.7 : 0.1);
+  z.legL.rotation.x = sw; z.legR.rotation.x = -sw;
+  const raise = z.windup >= 0 ? -1.1 : z.state === 'breach' && z.win.boards > 0 ? -0.5 + Math.sin(performance.now() / 120 + z.anim) * 0.4 : (z.runner ? -0.25 : 0);
+  z.armL.rotation.x = raise + sw * 0.15; z.armR.rotation.x = raise - sw * 0.15;
+  z.g.rotation.z = Math.sin(z.anim * 0.5) * 0.06;
+
+  z.groanT -= dt;
+  if (z.groanT <= 0) {
+    z.groanT = rand(4, 11);
+    const ear = inRun() ? camera.position : player, d = Math.hypot(ear.x - z.x, ear.z - z.z);
+    if (d < 22) sfx.groan(clamp(1.3 - d / 22, 0.15, 1));
+  }
+}
+// In someone else's game the host moves the zombies; here they only glide to where the host last said they were.
+function updateZombiesClient(dt) {
+  for (let i = zombies.length - 1; i >= 0; i--) {
+    const z = zombies[i];
+    if (z.dead) { if (updateCorpse(z, dt)) zombies.splice(i, 1); continue; }
+    z.lerpT = Math.min(1, z.lerpT + dt * SNAP_HZ * 0.85);
+    z.x = z.px + (z.tx - z.px) * z.lerpT; z.z = z.pz + (z.tz - z.pz) * z.lerpT; z.y = z.py + (z.ty - z.py) * z.lerpT;
+    if (z.moving) z.anim += dt * z.speed * 3.2;
+    animateZombie(z, dt, z.moving);
+  }
+}
+
 const tmpP = { x: 0, z: 0 };
 let zFrame = 0;
 function updateZombies(dt) {
+  if (net.mode === 'client') { updateZombiesClient(dt); return; }
   zFrame++;
+  const targets = survivors();
   for (let i = zombies.length - 1; i >= 0; i--) {
     const z = zombies[i];
-    if (z.dead) {
-      z.deadT += dt;
-      z.g.rotation.x = -Math.min(1, z.deadT / 0.35) * Math.PI / 2;
-      if (z.deadT > 1.6) z.g.position.y = z.y - (z.deadT - 1.6) * 0.5;
-      if (z.deadT > 2.6) { scene.remove(z.g); zombies.splice(i, 1); }
-      continue;
-    }
+    if (z.dead) { if (updateCorpse(z, dt)) zombies.splice(i, 1); continue; }
+    z.retargetT -= dt;
+    if (z.retargetT <= 0 || !z.tgt || z.tgt.dead || z.tgt.gone) { z.retargetT = rand(0.4, 0.8); z.tgt = pickTarget(z, targets); }
+    const T = z.tgt || player; // nobody left standing: shamble to where this player fell
     let mvx = 0, mvz = 0, moving = false;
-    const pdx = player.x - z.x, pdz = player.z - z.z, pd = Math.hypot(pdx, pdz);
+    const pdx = T.x - z.x, pdz = T.z - z.z, pd = Math.hypot(pdx, pdz);
 
     if (z.state === 'approach') {
       const dx = z.win.outer.x - z.x, dz = z.win.outer.z - z.z, d = Math.hypot(dx, dz);
@@ -555,14 +646,14 @@ function updateZombies(dt) {
         z.losT = rand(0.2, 0.35);
         z.hasLos = pd < 0.01 || rayWall(z.x, 1.0, z.z, pdx / pd, 0, pdz / pd, pd) >= pd - 0.01;
       }
-      let tx = player.x, tz = player.z;
+      let tx = T.x, tz = T.z;
       if (!z.hasLos && pd > 1.5) {
-        const c = cellOf(z.x), r = cellOf(z.z), here = flowAt(c, r);
+        const c = cellOf(z.x), r = cellOf(z.z), here = flowAt(T, c, r);
         if (here > 0) {
           let best = here, bc = c, br = r;
           for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
             if (dc && dr && (isSolid(c + dc, r) || isSolid(c, r + dr))) continue;
-            const f = flowAt(c + dc, r + dr);
+            const f = flowAt(T, c + dc, r + dr);
             if (f >= 0 && f < best) { best = f; bc = c + dc; br = r + dr; }
           }
           tx = cellCenter(bc); tz = cellCenter(br);
@@ -578,7 +669,7 @@ function updateZombies(dt) {
 
     if (z.windup >= 0) {
       z.windup -= dt;
-      if (z.windup < 0 && z.state === 'chase') { z.atkCd = 0.9; if (pd < 1.7) hurtPlayer(20); }
+      if (z.windup < 0 && z.state === 'chase') { z.atkCd = 0.9; if (pd < 1.7) hurtSurvivor(T, 20); }
     }
 
     if (moving) {
@@ -594,22 +685,12 @@ function updateZombies(dt) {
       }
     }
     if (z.state === 'chase') {
-      if (pd < 0.7 && pd > 1e-4) { z.x = player.x - pdx / pd * 0.7; z.z = player.z - pdz / pd * 0.7; }
+      if (pd < 0.7 && pd > 1e-4) { z.x = T.x - pdx / pd * 0.7; z.z = T.z - pdz / pd * 0.7; }
       tmpP.x = z.x; tmpP.z = z.z; collideCircle(tmpP, ZOMBIE_R); z.x = tmpP.x; z.z = tmpP.z;
     }
 
-    // animate
-    let dr = z.face - z.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
-    z.g.rotation.y += dr * Math.min(1, dt * 10);
-    z.g.position.set(z.x, z.y, z.z);
-    const sw = Math.sin(z.anim) * (moving ? 0.7 : 0.1);
-    z.legL.rotation.x = sw; z.legR.rotation.x = -sw;
-    const raise = z.windup >= 0 ? -1.1 : z.state === 'breach' && z.win.boards > 0 ? -0.5 + Math.sin(performance.now() / 120 + z.anim) * 0.4 : (z.runner ? -0.25 : 0);
-    z.armL.rotation.x = raise + sw * 0.15; z.armR.rotation.x = raise - sw * 0.15;
-    z.g.rotation.z = Math.sin(z.anim * 0.5) * 0.06;
-
-    z.groanT -= dt;
-    if (z.groanT <= 0) { z.groanT = rand(4, 11); if (pd < 22) sfx.groan(clamp(1.3 - pd / 22, 0.15, 1)); }
+    z.moving = moving;
+    animateZombie(z, dt, moving);
   }
 }
 
@@ -644,26 +725,39 @@ function rayZombie(ox, oy, oz, dx, dy, dz, z) {
 // ============================================================
 const pkGeo = { money: new THREE.BoxGeometry(0.42, 0.14, 0.24), ammo: new THREE.BoxGeometry(0.36, 0.26, 0.26) };
 const pkMat = { money: new THREE.MeshBasicMaterial({ color: 0x58d868 }), ammo: new THREE.MeshBasicMaterial({ color: 0xe8c33c }) };
-function spawnPickup(kind, x, z) {
+let pkId = 0;
+function addPickup(id, kind, x, z, life, amount) {
   const mesh = new THREE.Mesh(pkGeo[kind], pkMat[kind]);
   mesh.position.set(x, 0.5, z); scene.add(mesh);
-  pickups.push({ kind, x, z, mesh, life: DROP.life, amount: kind === 'money' ? Math.round(rand(DROP.moneyMin, DROP.moneyMax) / 5) * 5 : 0 });
+  pickups.push({ id, kind, x, z, mesh, life, amount });
+}
+function removePickup(i) { scene.remove(pickups[i].mesh); pickups.splice(i, 1); }
+function spawnPickup(kind, x, z) {
+  if (pickups.length >= 60) removePickup(0); // a big team fight should not carpet the floor
+  addPickup(++pkId, kind, x, z, DROP.life, kind === 'money' ? Math.round(rand(DROP.moneyMin, DROP.moneyMax) / 5) * 5 : 0);
+}
+// this player walked over a pickup
+function collectPickup(kind, amount) {
+  if (!run) return;
+  if (kind === 'money') { player.money += amount; toast('+$' + amount); }
+  else {
+    for (const s of ['primary', 'secondary']) { const w = run.guns[s]; w.reserve = Math.min(w.def.reserve, w.reserve + Math.max(w.def.mag * 2, Math.round(w.def.reserve * 0.3))); }
+    toast('+ AMMO', '#e8c33c');
+  }
+  sfx.pickup();
 }
 function updatePickups(dt) {
+  const mine = net.mode !== 'client', list = mine ? survivors() : null;
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i]; p.life -= dt;
     p.mesh.rotation.y += dt * 2.5; p.mesh.position.y = 0.5 + Math.sin(p.life * 3) * 0.1;
     p.mesh.visible = p.life > 5 || Math.floor(p.life * 6) % 2 === 0;
-    const near = Math.hypot(p.x - player.x, p.z - player.z) < 1.3;
-    if (near) {
-      if (p.kind === 'money') { player.money += p.amount; toast('+$' + p.amount); }
-      else {
-        for (const s of ['primary', 'secondary']) { const w = run.guns[s]; w.reserve = Math.min(w.def.reserve, w.reserve + Math.max(w.def.mag * 2, Math.round(w.def.reserve * 0.3))); }
-        toast('+ AMMO', '#e8c33c');
-      }
-      sfx.pickup();
-    }
-    if (near || p.life <= 0) { scene.remove(p.mesh); pickups.splice(i, 1); }
+    if (!mine) continue; // in someone else's game the host says who took it and when it is gone
+    let taker = null;
+    for (const t of list) if (Math.hypot(p.x - t.x, p.z - t.z) < 1.3) { taker = t; break; }
+    if (taker === player) collectPickup(p.kind, p.amount);
+    else if (taker) netSend(taker.conn, { t: 'got', k: p.kind, a: p.amount });
+    if (taker || p.life <= 0) removePickup(i);
   }
 }
 
@@ -777,6 +871,7 @@ function fireGun() {
   const o = camera.position, spreadMul = (Math.hypot(player.vx, player.vz) > 1.5 ? 1.4 : 1) * (1 - (1 - ADS_SPREAD) * ads);
   vA.copy(o).addScaledVector(rightV, 0.18 * (1 - ads)).addScaledVector(upV, -0.14 - 0.1 * ads).addScaledVector(fwd, 0.6 + 3.4 * ads); // muzzle
   let hitAny = false, killAny = false, headAny = false, headKill = false;
+  const fx = net.mode ? [] : null; // where each bullet ended, so teammates see the shot too
   for (let p = 0; p < def.pellets; p++) {
     const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * def.spread * spreadMul;
     dir.copy(fwd).addScaledVector(rightV, Math.cos(a) * rad).addScaledVector(upV, Math.sin(a) * rad).normalize();
@@ -797,9 +892,12 @@ function fireGun() {
     }
     const tEnd = hits.length >= def.pierce ? hits[n - 1].t : tW;
     vB.copy(o).addScaledVector(dir, tEnd);
-    if (tEnd === tW && tW < 90) burst(vB, 'dust', 2);
+    const dust = tEnd === tW && tW < 90;
+    if (dust) burst(vB, 'dust', 2);
     if (ads < 0.5 || tEnd > 6) addTracer(vA, vB); // no streak across the sights for close targets
+    if (fx) fx.push(r2(vB.x), r2(vB.y), r2(vB.z), dust ? 1 : tEnd !== tW ? 2 : 0);
   }
+  if (fx) netShot(w.id, fx);
   if (hitAny) {
     showHit(killAny, headAny);
     if (headAny) sfx.headshot(); else sfx.hit();
@@ -932,9 +1030,42 @@ function updateWeapons(dt) {
 //  Player
 // ============================================================
 function hurtPlayer(dmg) {
-  if (state !== 'playing') return;
+  if (!inRun() || player.dead) return;
   player.hp -= dmg; player.hurtFlash = 1; player.shake = 0.25; sfx.hurt();
-  if (player.hp <= 0) { player.hp = 0; endRun(); }
+  if (player.hp <= 0) { player.hp = 0; if (net.mode) goDown(); else endRun(); }
+}
+// ---- multiplayer: dying does not end the run. You watch a teammate until the round is cleared. ----
+function mySpawn() {
+  if (!net.mode) return spawnPoint;
+  // spread the team around the start so nobody appears inside a friend
+  const ids = [net.id, ...net.players.keys()].sort((a, b) => a - b), a = ids.indexOf(net.id) / ids.length * Math.PI * 2;
+  return { x: spawnPoint.x + Math.cos(a) * 0.9, z: spawnPoint.z + Math.sin(a) * 0.9 };
+}
+function goDown() {
+  player.dead = true; player.hp = 0; mouseDown = false; adsWant = false; ads = 0;
+  vmRoot.visible = false; net.spec = null; net.meT = 0;
+  banner('YOU ARE DOWN', 'You are back in when your team clears this round');
+}
+function revivePlayer() {
+  const s = mySpawn();
+  Object.assign(player, { dead: false, hp: 100, x: s.x, z: s.z, y: 0, vy: 0, vx: 0, vz: 0, recoil: 0, shake: 0 });
+  vmRoot.visible = true; net.spec = null; net.meT = 0;
+  toast('BACK IN THE FIGHT');
+}
+function nextSpectate() {
+  const alive = [...net.players.values()].filter(rp => !rp.dead);
+  if (alive.length) net.spec = alive[(alive.indexOf(net.spec) + 1) % alive.length];
+}
+function updateSpectate(dt) {
+  ads = 0; player.recoil = 0; player.shake = 0;
+  player.hurtFlash = Math.max(0, player.hurtFlash - dt * 1.6);
+  if (Math.abs(save.fov - camera.fov) > 0.01) { camera.fov = save.fov; camera.updateProjectionMatrix(); }
+  if (!net.spec || net.spec.dead || net.spec.gone) { net.spec = null; nextSpectate(); }
+  const t = net.spec;
+  if (t) { camera.position.set(t.x, EYE + t.y, t.z); camera.rotation.set(clamp(t.pitch, -1.5, 1.5), t.yaw, 0); }
+  else { camera.position.set(player.x, 2.7, player.z); camera.rotation.set(-1.2, player.yaw, 0); } // nobody left to watch
+  camera.updateMatrixWorld();
+  setPrompt(t ? `You are down. Watching <b>${esc(t.name)}</b>${net.players.size > 1 ? ' (click to switch)' : ''}` : 'You are down');
 }
 const GRAVITY = 16, JUMP_SPEED = 5.4; // about 0.9 m high
 function jump() { if (player.y === 0 && player.vy === 0) player.vy = JUMP_SPEED; }
@@ -973,6 +1104,7 @@ function updatePlayer(dt) {
 //  Interaction: barriers, ammo crate, health station
 // ============================================================
 let promptHtml = '';
+function setPrompt(html) { if (html !== promptHtml) { promptHtml = html; $('prompt').innerHTML = html; } }
 function updateInteract(dt) {
   let html = '';
   let station = null;
@@ -998,35 +1130,53 @@ function updateInteract(dt) {
       html = `Hold <kbd>F</kbd> to repair barrier <span class="${can ? 'cost' : 'no'}">$${COST.board} / board</span>`;
       if (keys.KeyF) {
         if (!can) { if (keys._fTap) sfx.deny(); }
-        else if ((win.repairT += dt) >= REPAIR_TIME) { win.repairT = 0; player.money -= COST.board; setBoards(win, win.boards + 1); sfx.boardFix(); }
+        else if ((win.repairT += dt) >= REPAIR_TIME) {
+          win.repairT = 0; player.money -= COST.board;
+          if (net.mode === 'client') netSend(net.host, { t: 'repair', w: windows.indexOf(win) }); // the host nails it on
+          else { setBoards(win, win.boards + 1); sfx.boardFix(); }
+        }
       } else win.repairT = 0;
     }
   }
   keys._fTap = false;
-  if (html !== promptHtml) { promptHtml = html; $('prompt').innerHTML = html; }
+  // a game started by the host cannot grab the mouse by itself: the browser wants a click first
+  if (!html && state === 'playing' && document.pointerLockElement !== canvas) html = 'Click to aim';
+  setPrompt(html);
 }
 
 // ============================================================
 //  Rounds
 // ============================================================
 function startRound(n) {
-  run.round = n; run.toSpawn = zombiesForRound(n); run.spawnT = 2; run.breakT = 0;
-  let sub = n === 1 ? 'They are coming through the windows' : zombiesForRound(n) + ' zombies';
+  run.toSpawn = teamZombies(n, teamSize()); run.spawnT = 2; run.breakT = 0;
+  if (net.mode) netBroadcast({ t: 'round', n, c: run.toSpawn });
+  roundIntro(n, run.toSpawn);
+}
+// what every player sees and gets when a round begins
+function roundIntro(n, count) {
+  run.round = n;
+  let sub = n === 1 ? 'They are coming through the windows' : count + ' zombies';
   if (n > save.reached) {
     save.reached = n; storeSave();
     if (n % CHECKPOINT_EVERY === 0) sub = 'Checkpoint unlocked: you can start from round ' + n;
   }
   banner('ROUND ' + n, sub);
   sfx.round();
+  if (player.dead) revivePlayer();
 }
+function roundCleared(n) { banner('ROUND ' + n + ' CLEARED', 'Repair the barriers'); sfx.cleared(); }
 function updateRounds(dt) {
   if (run.breakT > 0) { if ((run.breakT -= dt) <= 0) startRound(run.round + 1); return; }
   let alive = 0; for (const z of zombies) if (!z.dead) alive++;
   run.alive = alive;
   if (run.toSpawn > 0) {
     run.spawnT -= dt;
-    if (run.spawnT <= 0 && alive < maxAliveForRound(run.round)) { spawnZombie(); run.toSpawn--; run.spawnT = spawnDelayForRound(run.round) * rand(0.7, 1.3); }
-  } else if (alive === 0) { run.breakT = 7; banner('ROUND ' + run.round + ' CLEARED', 'Repair the barriers'); sfx.cleared(); }
+    const k = teamSize();
+    if (run.spawnT <= 0 && alive < teamMaxAlive(run.round, k)) { spawnZombie(); run.toSpawn--; run.spawnT = teamSpawnDelay(run.round, k) * rand(0.7, 1.3); }
+  } else if (alive === 0) {
+    run.breakT = 7; roundCleared(run.round);
+    if (net.mode) netBroadcast({ t: 'cleared', n: run.round });
+  }
 }
 
 // ============================================================
@@ -1056,6 +1206,20 @@ function updateHud(dt) {
   toastT = Math.max(0, toastT - dt); $('toast').style.opacity = Math.min(1, toastT * 2);
   hitT = Math.max(0, hitT - dt); $('hitmarker').style.opacity = hitT > 0 ? 1 : 0;
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('show');
+  updateTeamHud(dt);
+}
+// top-right list of teammates with their health (multiplayer only)
+function updateTeamHud(dt) {
+  const el = $('hudTeam');
+  if (!net.mode) { if (!el.hidden) el.hidden = true; return; }
+  if ((net.teamT -= dt) > 0) return;
+  net.teamT = 0.25;
+  let html = `<div class="room">ROOM <b>${esc(net.code)}</b></div>`;
+  for (const rp of net.players.values()) {
+    html += `<div class="mate${rp.dead ? ' down' : ''}"><i style="background:${cssColor(rp.id)}"></i><span>${esc(rp.name)}</span><b>${rp.dead ? 'DOWN' : Math.max(0, rp.hp | 0)}</b></div>`;
+  }
+  if (hudCache.team !== html) { hudCache.team = html; el.innerHTML = html; }
+  el.hidden = false;
 }
 
 // ============================================================
@@ -1064,14 +1228,23 @@ function updateHud(dt) {
 function clearWorld() {
   for (const z of zombies) scene.remove(z.g); zombies.length = 0;
   for (const p of pickups) scene.remove(p.mesh); pickups.length = 0;
+  zId = 0; pkId = 0; net.zmap.clear(); net.deadIds.clear(); net.hitQ.length = 0; net.synced = false;
   for (const w of windows) { setBoards(w, MAX_BOARDS); w.climber = null; w.repairT = 0; w.tearT = BOARD_TIME; }
   for (const t of tracers) { t.m.visible = false; t.life = 0; }
   for (const b of bits) { b.m.visible = false; b.life = 0; }
 }
+// PLAY / START / PLAY AGAIN. In a room only the host can start, and that starts it for everyone.
 function startRun() {
-  initAudio(); clearWorld();
+  if (net.mode === 'client') return;
   const opts = startOptions(save.reached), first = opts.includes(save.startRound) ? save.startRound : 1;
-  Object.assign(player, { x: spawnPoint.x, z: spawnPoint.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0 });
+  if (net.mode === 'host') { net.inGame = true; netBroadcast({ t: 'start', r: first }); }
+  beginRun(first);
+}
+function beginRun(first) {
+  initAudio(); clearWorld();
+  const sp = mySpawn();
+  Object.assign(player, { x: sp.x, z: sp.z, y: 0, vy: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, recoil: 0, hp: 100, money: 0, bob: 0, shake: 0, hurtFlash: 0, dead: false });
+  for (const rp of net.players.values()) Object.assign(rp, { dead: false, hp: 100, x: spawnPoint.x, z: spawnPoint.z, tx: spawnPoint.x, tz: spawnPoint.z, y: 0, ty: 0 });
   const gun = id => { const def = weaponStats(id); return { id, def, mag: def.mag, reserve: def.reserve }; };
   run = {
     round: 0, startRound: first, kills: 0, headshots: 0, toSpawn: 0, spawnT: 0, breakT: 0, alive: 0,
@@ -1079,18 +1252,23 @@ function startRun() {
     melee: { id: save.loadout.melee, ...weaponStats(save.loadout.melee) },
     cur: 'primary', fireCd: 0, reloadT: 0, switchT: 0, meleeT: 0, meleeDur: 0.3, meleeHit: true, meleeCd: 0, kickT: 0, flashT: 0,
   };
-  flowCell = -1; mouseDown = false; adsWant = false; ads = 0;
+  player.flowCell = -1; mouseDown = false; adsWant = false; ads = 0;
   for (const k in keys) keys[k] = false;
   $('menu').hidden = true; $('over').hidden = true; $('pause').hidden = true; $('hud').hidden = false;
   vmRoot.visible = true;
   state = 'playing';
   player.money = (first - 1) * CHECKPOINT_MONEY;
-  startRound(first);
+  if (net.mode === 'client') run.round = first; // the host announces the round right after
+  else startRound(first);
   lockPointer();
 }
 function endRun() {
   if (!run || state === 'over' || state === 'menu') return;
   state = 'over';
+  net.inGame = false;
+  for (const rp of net.players.values()) rp.model.g.visible = false;
+  $('overTitle').innerHTML = net.mode ? 'GAME <span>OVER</span>' : 'YOU <span>DIED</span>';
+  $('overNote').textContent = '';
   const survived = Math.max(0, run.round - 1), gold = goldForRun(run.kills);
   save.gold += gold; save.best = Math.max(save.best, survived); storeSave();
   setTextRaw('overRound', survived); setTextRaw('overRoundLbl', survived === 1 ? 'round' : 'rounds');
@@ -1106,12 +1284,384 @@ function lockPointer(retry) {
   // Chrome refuses to re-lock for about a second after Esc, so a resume click retries once
   try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { if (retry === true) setTimeout(() => { if (state === 'paused') lockPointer(false); }, 1300); }); } catch (e) { /* ignore */ }
 }
-function pauseGame() { state = 'paused'; $('pause').hidden = false; mouseDown = false; adsWant = false; for (const k in keys) keys[k] = false; }
+function pauseGame() { state = 'paused'; $('pause').hidden = false; mouseDown = false; adsWant = false; for (const k in keys) keys[k] = false; setPrompt(''); }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   if (!locked && state === 'playing') pauseGame();
   else if (locked && state === 'paused') { state = 'playing'; $('pause').hidden = true; }
 });
+
+// ============================================================
+//  Multiplayer: co-op over WebRTC (PeerJS)
+//  One player hosts. The host's game runs the zombies, windows, pickups and rounds and sends
+//  everyone a snapshot 15 times a second. Each player runs their own movement, guns, money and
+//  health, and tells the host where they are and which zombies they hit.
+// ============================================================
+const ROOM_PREFIX = 'zombie-survivor-room-', CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const MAX_PLAYERS = 6, SNAP_HZ = 15, ME_HZ = 20, NET_TIMEOUT = 12000;
+const PLAYER_COLORS = [0x4a90e2, 0xe2b03c, 0x5cc46a, 0xc66ad8, 0xe2733c, 0x3cc8c8];
+const Z_STATES = ['approach', 'breach', 'climb', 'chase'];
+const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f<>&"']/g, '').trim().slice(0, 12);
+const myName = () => cleanName(save.name) || 'Player';
+const colorOf = id => PLAYER_COLORS[(id - 1) % PLAYER_COLORS.length];
+const cssColor = id => '#' + colorOf(id).toString(16).padStart(6, '0');
+
+function netSend(conn, msg) { try { if (conn && conn.open) conn.send(msg); } catch (e) { /* that player is gone */ } }
+// host only: tell every other player
+function netBroadcast(msg, exceptId) { for (const rp of net.players.values()) if (rp.conn && rp.id !== exceptId) netSend(rp.conn, msg); }
+function netShot(wid, ends) {
+  if (net.mode === 'host') netBroadcast({ t: 'shot', f: net.id, w: wid, e: ends });
+  else netSend(net.host, { t: 'shot', w: wid, e: ends });
+}
+function mpStatus(msg, bad) { const el = $('mpStatus'); el.textContent = msg || ''; el.classList.toggle('bad', !!bad); }
+
+// ---- the other players, as you see them ----
+const gunGeo = new THREE.BoxGeometry(0.07, 0.1, 0.55);
+function nameTag(name, id) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 34px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(name, 128, 32);
+  g.fillStyle = cssColor(id); g.fillText(name, 128, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function makePlayerModel(id, name) {
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  const shirt = M(colorOf(id)), skin = M(0xc79a7a), pants = M(0x2a2e38);
+  const torso = new THREE.Mesh(zGeo.torso, shirt); torso.position.y = 1.08;
+  const head = new THREE.Mesh(zGeo.head, skin); head.position.set(0, 1.58, 0);
+  const arms = new THREE.Group(); arms.position.set(0, 1.3, 0.05); // both arms and the gun tilt together when aiming up or down
+  const armL = new THREE.Mesh(zGeo.arm, shirt); armL.position.x = -0.3; armL.rotation.y = 0.35;
+  const armR = new THREE.Mesh(zGeo.arm, shirt); armR.position.x = 0.3; armR.rotation.y = -0.35;
+  const gun = new THREE.Mesh(gunGeo, M(0x1c1d21)); gun.position.z = 0.62;
+  arms.add(armL, armR, gun);
+  const legL = new THREE.Mesh(zGeo.leg, pants); legL.position.set(-0.13, 0.78, 0);
+  const legR = new THREE.Mesh(zGeo.leg, pants); legR.position.set(0.13, 0.78, 0);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTag(name, id), depthWrite: false, fog: false }));
+  tag.position.y = 2.08; tag.scale.set(1.5, 0.375, 1);
+  g.add(torso, head, arms, legL, legR, tag);
+  g.visible = false; scene.add(g);
+  return { g, head, arms, legL, legR, tag };
+}
+function addRemote(id, name) {
+  name = cleanName(name) || 'Player';
+  const rp = { id, name, conn: null, x: spawnPoint.x, z: spawnPoint.z, y: 0, yaw: 0, pitch: 0, tx: spawnPoint.x, tz: spawnPoint.z, ty: 0, tyaw: 0, tpitch: 0,
+    hp: 100, dead: false, gone: false, anim: 0, lastSeen: performance.now(), model: makePlayerModel(id, name) };
+  net.players.set(id, rp);
+  return rp;
+}
+function removeRemote(id) {
+  const rp = net.players.get(id); if (!rp) return;
+  rp.gone = true; scene.remove(rp.model.g);
+  rp.model.tag.material.map.dispose(); rp.model.tag.material.dispose();
+  net.players.delete(id);
+}
+function updateRemotePlayers(dt) {
+  const k = Math.min(1, dt * 14);
+  for (const rp of net.players.values()) {
+    const ox = rp.x, oz = rp.z;
+    if (Math.hypot(rp.tx - rp.x, rp.tz - rp.z) > 6) { rp.x = rp.tx; rp.z = rp.tz; } // respawned: do not slide across the map
+    rp.x += (rp.tx - rp.x) * k; rp.z += (rp.tz - rp.z) * k; rp.y += (rp.ty - rp.y) * k; rp.pitch += (rp.tpitch - rp.pitch) * k;
+    let dy = rp.tyaw - rp.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); rp.yaw += dy * k;
+    const sp = Math.min(7, Math.hypot(rp.x - ox, rp.z - oz) / Math.max(dt, 1e-4));
+    rp.anim += dt * sp * 2.6;
+    const m = rp.model;
+    m.g.visible = !rp.dead && !(player.dead && net.spec === rp); // you look through the eyes of whoever you are watching
+    m.g.position.set(rp.x, rp.y, rp.z); m.g.rotation.y = rp.yaw + Math.PI;
+    m.head.rotation.x = m.arms.rotation.x = -rp.pitch;
+    const sw = Math.sin(rp.anim) * Math.min(1, sp / 3) * 0.7;
+    m.legL.rotation.x = sw; m.legR.rotation.x = -sw;
+  }
+}
+// a teammate fired: draw their tracers and play the shot, quieter with distance
+function remoteShot(m) {
+  const rp = net.players.get(m.f), def = WEAPONS[m.w], e = m.e;
+  if (!rp || !def || def.slot === 'melee' || !Array.isArray(e) || !inRun()) return;
+  const sin = Math.sin(rp.yaw), cos = Math.cos(rp.yaw);
+  vA.set(rp.x - sin * 0.6 + cos * 0.18, EYE + rp.y - 0.2, rp.z - cos * 0.6 - sin * 0.18);
+  for (let i = 0; i + 3 < e.length && i < 48; i += 4) {
+    vB.set(+e[i] || 0, +e[i + 1] || 0, +e[i + 2] || 0);
+    if (e[i + 3] === 1) burst(vB, 'dust', 2); else if (e[i + 3] === 2) burst(vB, 'blood', 3);
+    addTracer(vA, vB);
+  }
+  sfx.shot(def, clamp(1 - Math.hypot(rp.x - camera.position.x, rp.z - camera.position.z) / 45, 0.12, 0.7));
+}
+
+// ---- rooms ----
+function hostRoom() {
+  if (!window.Peer) { mpStatus('Could not load the multiplayer library. Check your internet connection and reload the page.', true); return; }
+  leaveRoom();
+  let code = ''; for (let i = 0; i < 4; i++) code += CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0];
+  mpStatus('Creating a room…');
+  const peer = new window.Peer(ROOM_PREFIX + code);
+  net.peer = peer;
+  peer.on('open', () => {
+    if (net.peer !== peer) return;
+    net.mode = 'host'; net.code = code; net.id = 1; net.nextId = 2;
+    mpStatus(''); startTicker(); refreshRoomUi();
+  });
+  peer.on('connection', conn => { if (net.peer === peer) hostAccept(conn); });
+  peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (e) { /* friends already in can keep playing */ } });
+  peer.on('error', err => {
+    if (net.peer !== peer || net.mode) return; // once the room is open, one friend failing to connect is not fatal
+    if (err && err.type === 'unavailable-id') { hostRoom(); return; } // that code is taken: roll another
+    leaveRoom(); mpStatus('Could not create a room (' + ((err && err.type) || 'error') + '). Check your internet connection.', true);
+  });
+}
+function hostAccept(conn) {
+  conn.on('data', m => {
+    if (net.mode !== 'host' || !m || typeof m !== 'object') return;
+    const rp = conn._rp;
+    if (rp) { if (!rp.gone) hostOnMessage(rp, m); }
+    else if (m.t === 'hello') hostWelcome(conn, m);
+  });
+  conn.on('close', () => { if (conn._rp) dropPlayer(conn._rp); });
+}
+function hostWelcome(conn, m) {
+  if (net.players.size + 1 >= MAX_PLAYERS) { netSend(conn, { t: 'bye', m: 'That room is full.' }); setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 500); return; }
+  const rp = addRemote(net.nextId++, m.name);
+  rp.conn = conn; conn._rp = rp;
+  netSend(conn, { t: 'welcome', id: rp.id, code: net.code });
+  sendRoster();
+  if (net.inGame && run && inRun()) { // the game is already going: drop them straight in
+    netSend(conn, { t: 'start', r: run.round });
+    netSend(conn, { t: 'round', n: run.round, c: run.toSpawn + (run.alive || 0) });
+    toast(rp.name + ' joined');
+  }
+  refreshRoomUi();
+}
+function sendRoster() {
+  const list = [[net.id, myName()]];
+  for (const rp of net.players.values()) list.push([rp.id, rp.name]);
+  netBroadcast({ t: 'roster', p: list });
+}
+function dropPlayer(rp) {
+  if (rp.gone) return;
+  const conn = rp.conn;
+  removeRemote(rp.id);
+  try { if (conn) conn.close(); } catch (e) { /* ignore */ }
+  if (net.mode !== 'host') return;
+  sendRoster(); refreshRoomUi();
+  if (inRun()) toast(rp.name + ' left', '#e8c33c');
+}
+function hostOnMessage(rp, m) {
+  rp.lastSeen = performance.now();
+  switch (m.t) {
+    case 'me': {
+      const d = m.d; if (!Array.isArray(d)) break;
+      rp.tx = +d[0] || 0; rp.tz = +d[1] || 0; rp.ty = +d[2] || 0; rp.tyaw = +d[3] || 0; rp.tpitch = +d[4] || 0;
+      rp.hp = +d[5] || 0; rp.dead = !!d[6];
+      break;
+    }
+    case 'hit': {
+      const h = m.h; if (!run || !Array.isArray(h)) break;
+      for (let i = 0; i + 2 < h.length; i += 3) {
+        const id = h[i], dmg = +h[i + 1], z = zombies.find(o => o.id === id);
+        if (z && dmg > 0 && dmg < 5000) hostDamage(z, dmg, !!h[i + 2]);
+      }
+      break;
+    }
+    case 'shot': m.f = rp.id; netBroadcast(m, rp.id); remoteShot(m); break;
+    case 'repair': {
+      const w = windows[m.w]; if (!w || !run) break;
+      if (w.boards < MAX_BOARDS) { setBoards(w, w.boards + 1); sfx.boardFix(); }
+      else netSend(rp.conn, { t: 'refund', a: COST.board }); // someone else fixed it first
+      break;
+    }
+  }
+}
+
+function joinRoom(raw) {
+  if (!window.Peer) { mpStatus('Could not load the multiplayer library. Check your internet connection and reload the page.', true); return; }
+  const code = String(raw).toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== 4) { mpStatus('Type the 4-letter room code your friend sees.', true); return; }
+  leaveRoom();
+  mpStatus('Connecting to room ' + code + '…');
+  const peer = new window.Peer();
+  net.peer = peer;
+  const fail = msg => { if (net.peer !== peer) return; leaveRoom(); mpStatus(msg, true); };
+  net.joinTimer = setTimeout(() => { if (!net.mode) fail('Could not reach room ' + code + '. Check the code, and that the host still has the game open.'); }, 15000);
+  peer.on('open', () => {
+    if (net.peer !== peer) return;
+    const conn = peer.connect(ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
+    conn.on('open', () => { if (net.peer !== peer) return; net.host = conn; net.code = code; net.lastSeen = performance.now(); netSend(conn, { t: 'hello', name: myName() }); });
+    conn.on('data', m => { if (net.peer === peer && m && typeof m === 'object') clientOnMessage(m); });
+    conn.on('close', () => { if (net.peer === peer) hostLost(net.mode ? 'The host closed the room.' : 'Could not join room ' + code + '.'); });
+  });
+  peer.on('error', err => {
+    if (net.mode) return; // already playing: the game connection itself tells us when it drops
+    fail(err && err.type === 'peer-unavailable' ? 'There is no room with the code ' + code + '.' : 'Could not connect (' + ((err && err.type) || 'error') + '). Check your internet connection.');
+  });
+}
+function clientOnMessage(m) {
+  net.lastSeen = performance.now();
+  switch (m.t) {
+    case 'welcome':
+      clearTimeout(net.joinTimer);
+      net.mode = 'client'; net.id = m.id; if (m.code) net.code = String(m.code);
+      mpStatus(''); startTicker(); refreshRoomUi();
+      break;
+    case 'bye': { const peer = net.peer; leaveRoom(); if (peer) mpStatus(String(m.m || 'The host turned you away.'), true); break; }
+    case 'roster': {
+      if (!Array.isArray(m.p)) break;
+      const ids = new Set();
+      for (const [id, name] of m.p) {
+        if (id === net.id) continue;
+        ids.add(id);
+        if (!net.players.has(id)) { const rp = addRemote(id, name); if (inRun()) toast(rp.name + ' joined'); }
+      }
+      for (const rp of [...net.players.values()]) if (!ids.has(rp.id)) { if (inRun()) toast(rp.name + ' left', '#e8c33c'); removeRemote(rp.id); }
+      refreshRoomUi();
+      break;
+    }
+    case 'start': net.inGame = true; beginRun(Math.max(1, m.r | 0)); break;
+    case 'round': if (run && inRun()) roundIntro(m.n | 0, m.c | 0); break;
+    case 'cleared': if (run && inRun()) roundCleared(m.n | 0); break;
+    case 's': if (run && inRun()) applySnapshot(m); break;
+    case 'zd': { const z = net.zmap.get(m.id); if (z && !z.dead) killZombieFx(z, !!m.h); net.deadIds.add(m.id); break; }
+    case 'hurt': hurtPlayer(+m.d || 0); break;
+    case 'got': if (inRun()) collectPickup(m.k === 'ammo' ? 'ammo' : 'money', m.a | 0); break;
+    case 'refund': player.money += m.a | 0; break;
+    case 'shot': remoteShot(m); break;
+    case 'over': endRun(); break;
+  }
+}
+// the connection to the host is gone: bank what you earned and go back to playing alone
+function hostLost(msg) {
+  const wasRun = inRun();
+  if (wasRun) endRun();
+  leaveRoom(); mpStatus(msg, true);
+  if (state === 'over') $('overNote').textContent = msg;
+}
+function leaveRoom() {
+  clearTimeout(net.joinTimer);
+  const peer = net.peer;
+  net.peer = null; net.host = null; net.mode = null; net.code = ''; net.id = 1; net.inGame = false; net.spec = null; net.hitQ.length = 0;
+  for (const id of [...net.players.keys()]) removeRemote(id);
+  if (peer) try { peer.destroy(); } catch (e) { /* ignore */ }
+  mpStatus(''); refreshRoomUi();
+}
+
+// ---- what travels during a run ----
+function buildSnapshot() {
+  const zs = [];
+  for (const z of zombies) {
+    if (!z.dead) zs.push(z.id, r2(z.x), r2(z.z), r2(z.y), r2(z.face), Z_STATES.indexOf(z.state), (z.runner ? 1 : 0) | (z.windup >= 0 ? 2 : 0) | (z.moving ? 4 : 0), windows.indexOf(z.win), Math.ceil(z.hp));
+  }
+  const ps = [[net.id, r2(player.x), r2(player.z), r2(player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0]];
+  for (const rp of net.players.values()) ps.push([rp.id, r2(rp.tx), r2(rp.tz), r2(rp.ty), r2(rp.tyaw), r2(rp.tpitch), rp.hp, rp.dead ? 1 : 0]);
+  const ks = [];
+  for (const p of pickups) ks.push(p.id, p.kind === 'ammo' ? 1 : 0, r2(p.x), r2(p.z), r2(p.life));
+  return { t: 's', l: run.toSpawn + (run.alive || 0), w: windows.map(w => w.boards), z: zs, p: ps, k: ks };
+}
+function applySnapshot(s) {
+  if (!Array.isArray(s.z) || !Array.isArray(s.w) || !Array.isArray(s.p) || !Array.isArray(s.k)) return;
+  run.toSpawn = s.l | 0; run.alive = 0;
+  for (let i = 0; i < windows.length; i++) {
+    const w = windows[i], n = s.w[i] | 0;
+    if (n === w.boards) continue;
+    if (net.synced) { if (n < w.boards) sfx.boardBreak(); else sfx.boardFix(); }
+    setBoards(w, n);
+  }
+  net.synced = true;
+  // zombies
+  const seen = net.seen, a = s.z; seen.clear();
+  for (let i = 0; i + 8 < a.length; i += 9) {
+    const id = a[i], flags = a[i + 6]; seen.add(id);
+    let z = net.zmap.get(id);
+    if (!z) {
+      if (net.deadIds.has(id)) continue; // already shot on this screen; the host just has not heard yet
+      z = newZombie(id, windows[a[i + 7]] || windows[0], a[i + 1], a[i + 2], !!(flags & 1));
+      z.face = z.g.rotation.y = a[i + 4]; net.zmap.set(id, z);
+    }
+    if (z.dead) continue;
+    z.px = z.x; z.pz = z.z; z.py = z.y; z.tx = a[i + 1]; z.tz = a[i + 2]; z.ty = a[i + 3]; z.lerpT = 0;
+    z.face = a[i + 4]; z.state = Z_STATES[a[i + 5]] || 'chase';
+    z.windup = flags & 2 ? 0.1 : -1; z.moving = !!(flags & 4);
+    z.hp = Math.min(z.hp, a[i + 8]); // health only ever goes down, so keep whichever side knows about more damage
+  }
+  for (const z of zombies) if (!z.dead && !seen.has(z.id)) { killZombieFx(z, false); net.deadIds.add(z.id); }
+  // teammates
+  for (const e of s.p) {
+    const rp = net.players.get(e[0]); if (!rp) continue;
+    rp.tx = e[1]; rp.tz = e[2]; rp.ty = e[3]; rp.tyaw = e[4]; rp.tpitch = e[5]; rp.hp = e[6]; rp.dead = !!e[7];
+  }
+  // pickups
+  const k = s.k; seen.clear();
+  for (let i = 0; i + 4 < k.length; i += 5) {
+    const id = k[i]; seen.add(id);
+    const p = pickups.find(o => o.id === id);
+    if (p) p.life = k[i + 4]; else addPickup(id, k[i + 1] ? 'ammo' : 'money', k[i + 2], k[i + 3], k[i + 4], 0);
+  }
+  for (let i = pickups.length - 1; i >= 0; i--) if (!seen.has(pickups[i].id)) removePickup(i);
+}
+// once per frame during a run
+function netTick(dt) {
+  if (!net.mode || !run || !inRun()) return;
+  if (net.mode === 'host') {
+    if ((net.snapT -= dt) <= 0) { net.snapT = 1 / SNAP_HZ; netBroadcast(buildSnapshot()); }
+    if (!survivors().length) { netBroadcast({ t: 'over' }); endRun(); } // the whole team is down
+  } else {
+    if (net.hitQ.length) { netSend(net.host, { t: 'hit', h: net.hitQ }); net.hitQ = []; }
+    if ((net.meT -= dt) <= 0) {
+      net.meT = 1 / ME_HZ;
+      netSend(net.host, { t: 'me', d: [r2(player.x), r2(player.z), r2(player.y), r2(player.yaw), r2(player.pitch + player.recoil), Math.ceil(player.hp), player.dead ? 1 : 0] });
+    }
+  }
+}
+// Keep-alive, and noticing a friend whose connection silently died.
+function netHeartbeat() {
+  if (!net.mode) return;
+  const now = performance.now();
+  if (now - net.pingAt > 2000) { net.pingAt = now; if (net.mode === 'host') netBroadcast({ t: 'p' }); else netSend(net.host, { t: 'p' }); }
+  if (net.mode === 'host') { for (const rp of [...net.players.values()]) if (now - rp.lastSeen > NET_TIMEOUT) dropPlayer(rp); }
+  else if (now - net.lastSeen > NET_TIMEOUT) hostLost('Lost the connection to the host.');
+}
+// Browsers freeze a page's animation and slow its timers while its tab is in the background. A host who
+// switched tabs would freeze the zombies for everyone, so a worker (which is not slowed) keeps the game ticking.
+let ticker = null;
+function startTicker() {
+  if (ticker) return;
+  const tick = () => {
+    netHeartbeat();
+    if (document.hidden && net.mode && run) { const now = performance.now(); step(Math.min(0.1, (now - last) / 1000)); last = now; }
+  };
+  try {
+    ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' })));
+    ticker.onmessage = tick;
+  } catch (e) { ticker = setInterval(tick, 50); }
+}
+
+// ---- lobby (lives in the main menu) ----
+function refreshRoomUi() {
+  const inRoom = net.mode !== null, client = net.mode === 'client';
+  $('mpJoin').hidden = inRoom; $('mpRoom').hidden = !inRoom;
+  if (inRoom) {
+    $('mpRoomCode').textContent = net.code;
+    const rows = [[net.id, myName() + ' (you)']];
+    for (const rp of net.players.values()) rows.push([rp.id, rp.name]);
+    rows.sort((a, b) => a[0] - b[0]);
+    $('mpPlayers').innerHTML = rows.map(([id, name]) => `<li><i style="background:${cssColor(id)}"></i>${esc(name)}${id === 1 ? ' <small>host</small>' : ''}</li>`).join('');
+    $('mpHint').textContent = client ? 'Waiting for the host to start the game…'
+      : net.players.size ? 'Pick your loadout below, then press START.'
+      : 'Tell your friends this code. They type it under Multiplayer on their own screen and press Join.';
+  }
+  const play = $('btnPlay'), again = $('btnAgain');
+  play.textContent = client ? 'WAITING…' : inRoom ? 'START' : 'PLAY'; play.disabled = client;
+  again.textContent = client ? 'WAITING FOR HOST…' : 'PLAY AGAIN'; again.disabled = client;
+  $('btnQuit').textContent = net.mode === 'host' ? 'End game for everyone' : client ? 'Leave game' : 'End run';
+  $('pauseTitle').textContent = inRoom ? 'MENU' : 'PAUSED';
+  $('pauseNote').hidden = !inRoom;
+  $('startFrom').style.display = client ? 'none' : '';
+}
+$('mpName').value = cleanName(save.name);
+$('mpName').addEventListener('input', e => { save.name = cleanName(e.target.value); storeSave(); });
+$('btnHost').addEventListener('click', () => { initAudio(); hostRoom(); });
+$('btnJoin').addEventListener('click', () => { initAudio(); joinRoom($('mpCode').value); });
+$('mpCode').addEventListener('keydown', e => { if (e.key === 'Enter') { initAudio(); joinRoom($('mpCode').value); } });
+$('btnLeave').addEventListener('click', leaveRoom);
+window.addEventListener('pagehide', () => { if (net.peer) try { net.peer.destroy(); } catch (e) { /* ignore */ } });
 
 // ============================================================
 //  Menu / armory
@@ -1172,12 +1722,17 @@ function renderMenu() {
       wrap.appendChild(b);
     }
   }
+  refreshRoomUi();
 }
 $('btnPlay').addEventListener('click', startRun);
 $('btnAgain').addEventListener('click', startRun);
 $('btnToMenu').addEventListener('click', toMenu);
 $('btnResume').addEventListener('click', () => lockPointer(true));
-$('btnQuit').addEventListener('click', endRun);
+$('btnQuit').addEventListener('click', () => {
+  if (net.mode === 'host') netBroadcast({ t: 'over' }); // the host ending the run ends it for the whole room
+  endRun();
+  if (net.mode === 'client') leaveRoom();
+});
 
 // Settings appear in both the main menu and the pause screen; both copies stay in sync.
 const SETTINGS = [
@@ -1229,6 +1784,7 @@ document.addEventListener('keydown', e => {
   if (['Tab', 'Space', 'KeyF'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
+  if (player.dead) return; // down and watching a teammate
   if (e.code === 'KeyF') keys._fTap = true;
   else if (e.code === 'KeyR') startReload();
   else if (e.code === 'Digit1') switchTo('primary');
@@ -1249,6 +1805,7 @@ document.addEventListener('mousemove', e => {
 canvas.addEventListener('mousedown', e => {
   if (state !== 'playing') return;
   if (document.pointerLockElement !== canvas) lockPointer();
+  if (player.dead) { if (e.button === 0) nextSpectate(); return; }
   if (e.button === 0) { mouseDown = true; triggerFresh = true; }
   else if (e.button === 2) adsWant = save.zoomToggle ? !adsWant : true;
 });
@@ -1260,17 +1817,18 @@ document.addEventListener('wheel', e => { if (state === 'playing') cycleWeapon(e
 //  Main loop
 // ============================================================
 let last = performance.now(), menuAngle = 0;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (state === 'playing') {
-    updatePlayer(dt);
-    updateFlow();
-    updateWeapons(dt);
-    updateInteract(dt);
-    updateRounds(dt);
-    if (state === 'playing') updateZombies(dt);
+function step(dt) {
+  if (inRun()) {
+    const mine = net.mode !== 'client'; // false when the host's game runs the zombies and rounds
+    if (player.dead) updateSpectate(dt); else updatePlayer(dt);
+    if (mine) updateFlow();
+    if (!player.dead) { updateWeapons(dt); updateInteract(dt); }
+    if (mine) updateRounds(dt);
+    if (inRun()) updateZombies(dt);
     updatePickups(dt);
+    updateRemotePlayers(dt);
     updateEffects(dt);
+    netTick(dt);
     if (run) updateHud(dt);
   } else if (state === 'menu' || state === 'over') {
     // slow fly-around behind the menu
@@ -1280,6 +1838,10 @@ function frame(now) {
     camera.lookAt(cx, 1.5, cz);
     if (state === 'over') { updateZombies(dt); updateEffects(dt); }
   }
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt);
   renderer.clear();
   renderer.render(scene, camera);
   if (state === 'playing' || state === 'paused') { renderer.clearDepth(); renderer.render(vmScene, vmCamera); }
@@ -1289,5 +1851,5 @@ renderMenu();
 requestAnimationFrame(frame);
 
 // small hook for debugging from the console
-window.__zombieSurvivor = { get ads() { return ads; }, camera, player, zombies, windows, save, get run() { return run; }, get state() { return state; }, hurtPlayer, spawnZombie };
+window.__zombieSurvivor = { get ads() { return ads; }, camera, player, zombies, windows, save, get run() { return run; }, get state() { return state; }, hurtPlayer, spawnZombie, net, pickups, hostRoom, joinRoom, leaveRoom };
 })();
