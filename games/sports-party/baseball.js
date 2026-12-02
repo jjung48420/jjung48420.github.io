@@ -15,12 +15,16 @@ const AIM = { x0: -0.48, x1: 0.48, y0: 0.2, y1: 1.42 };            // how far th
 const WINDUP = 0.6, RELEASE = [-0.35, 1.8, -16.9];
 // bx/by: how far the pitch moves off a straight line by the time it arrives (metres)
 const PITCHES = [
-  { name: 'Fastball', dur: 0.60, bx: 0, by: 0.07, kmh: 148 },
-  { name: 'Slider', dur: 0.70, bx: 0.30, by: -0.10, kmh: 134 },
-  { name: 'Curve', dur: 0.86, bx: 0.13, by: -0.46, kmh: 118 },
-  { name: 'Changeup', dur: 0.78, bx: -0.08, by: -0.22, kmh: 127 },
-  { name: 'Sinker', dur: 0.65, bx: -0.24, by: -0.17, kmh: 142 },
+  { name: 'Fastball', dur: 0.76, bx: 0, by: 0.07, kmh: 148 },
+  { name: 'Slider', dur: 0.88, bx: 0.28, by: -0.10, kmh: 134 },
+  { name: 'Curve', dur: 1.06, bx: 0.12, by: -0.40, kmh: 118 },
+  { name: 'Changeup', dur: 0.97, bx: -0.08, by: -0.20, kmh: 127 },
+  { name: 'Sinker', dur: 0.82, bx: -0.22, by: -0.16, kmh: 142 },
 ];
+// the bat: how big it is for a contact [0] and a power [1] swing (half height; it is 1.5 times as wide), and how far off the timing may be
+const BAT = [0.22, 0.155], SWING_WIN = 0.19, BAT_SPEED = 1.9;
+const BOT_BAT = { aim: [0.17, 0.13, 0.095], time: [0.085, 0.066, 0.05] }; // how far off a bot batter is, by level
+const BOT_SLOW = [1.12, 1.06, 1];                                           // easier bot pitchers throw a little slower
 const inZone = (x, y) => x >= ZONE.x0 - 0.035 && x <= ZONE.x1 + 0.035 && y >= ZONE.y0 - 0.035 && y <= ZONE.y1 + 0.035;
 
 // ============================================================
@@ -31,13 +35,13 @@ const STEP = 0.05, GRAV = 9.81, DRAG = 0.0040, THROW = 36, THROW_OUT = 29, BASE_
 const FIELDERS = [
   { n: 'P', x: 0, z: -18.2, sp: 5.6, re: 0.6, reach: 0.5, inf: true },
   { n: 'C', x: 0, z: 1.3, sp: 5.2, re: 0.5, reach: 0.6, inf: true, late: 1.2 },
-  { n: '1B', x: 15, z: -24, sp: 6.6, re: 0.28, reach: 0.9, inf: true },
-  { n: '2B', x: 9, z: -35, sp: 6.8, re: 0.28, reach: 0.9, inf: true },
-  { n: 'SS', x: -9, z: -35, sp: 6.8, re: 0.28, reach: 0.9, inf: true },
-  { n: '3B', x: -15, z: -24, sp: 6.6, re: 0.28, reach: 0.9, inf: true },
-  { n: 'LF', x: -38, z: -72, sp: 7.2, re: 0.4, reach: 0.9 },
-  { n: 'CF', x: 0, z: -90, sp: 7.4, re: 0.4, reach: 0.9 },
-  { n: 'RF', x: 38, z: -72, sp: 7.2, re: 0.4, reach: 0.9 },
+  { n: '1B', x: 15, z: -24, sp: 6.5, re: 0.3, reach: 0.88, inf: true },
+  { n: '2B', x: 9, z: -35, sp: 6.7, re: 0.3, reach: 0.88, inf: true },
+  { n: 'SS', x: -9, z: -35, sp: 6.7, re: 0.3, reach: 0.88, inf: true },
+  { n: '3B', x: -15, z: -24, sp: 6.5, re: 0.3, reach: 0.88, inf: true },
+  { n: 'LF', x: -38, z: -72, sp: 7.1, re: 0.42, reach: 0.9 },
+  { n: 'CF', x: 0, z: -90, sp: 7.3, re: 0.42, reach: 0.9 },
+  { n: 'RF', x: 38, z: -72, sp: 7.1, re: 0.42, reach: 0.9 },
 ];
 const fenceR = (x, z) => { const d2 = x * x + z * z; return d2 ? 98 + 22 * (z * z - x * x) / d2 : 120; }; // 98 m down the lines, 120 m to centre
 const dist2 = (a, b) => Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
@@ -152,14 +156,14 @@ function resolvePlay(v0, bases, outs) {
 // did the bat meet the ball? sw: { pw: power swing?, cx, cy: where the bat is, bt: seconds after release }
 function contact(tx, ty, dur, sw) {
   const dt = sw.bt - dur;
-  if (Math.abs(dt) > 0.15) return { kind: 'miss' };
-  const R = sw.pw ? 0.125 : 0.18, ex = (tx - sw.cx) / (R * 1.5), ey = (ty - sw.cy) / R, d = Math.sqrt(ex * ex + ey * ey);
-  if (d > 1) return { kind: 'miss' };
-  if (d > 0.88) return { kind: 'foul' };
-  const spray = dt / 0.15 * 65 + ex * 12 + gauss() * 4; // early pulls it to left field, late pushes it to right
-  if (Math.abs(spray) > 45) return { kind: 'foul' };
-  const la = clamp(13 + ey * 30 + gauss() * 4, -20, 62), q = 1 - d * d, tq = 1 - Math.abs(dt) / 0.15;
-  const ev = (sw.pw ? 54 : 45) * (0.6 + 0.4 * q) * (0.8 + 0.2 * tq);
+  if (Math.abs(dt) > SWING_WIN) return { kind: 'miss', why: dt < 0 ? 'early' : 'late' };
+  const R = BAT[sw.pw ? 1 : 0], ex = (tx - sw.cx) / (R * 1.5), ey = (ty - sw.cy) / R, d = Math.sqrt(ex * ex + ey * ey);
+  if (d > 1) return { kind: 'miss', why: 'off' };
+  if (d > 0.94) return { kind: 'foul' };
+  const spray = dt / SWING_WIN * 60 + ex * 9 + gauss() * 4; // early pulls it to left field, late pushes it to right
+  if (Math.abs(spray) > 45) return { kind: 'foul', why: dt < 0 ? 'early' : 'late' };
+  const la = clamp(14 + ey * 24 + gauss() * 4, -20, 62), q = 1 - d * d, tq = 1 - Math.abs(dt) / SWING_WIN;
+  const ev = (sw.pw ? 54 : 48) * (0.66 + 0.34 * q) * (0.84 + 0.16 * tq);
   const a = spray * Math.PI / 180, l = la * Math.PI / 180, h = ev * Math.cos(l);
   return { kind: 'play', v0: [r3(h * Math.sin(a)), r3(ev * Math.sin(l)), r3(-h * Math.cos(a))] };
 }
@@ -214,8 +218,8 @@ const sport = SP.sports.baseball = {
   lengths: INNINGS.map(n => n + ' innings'),
   lineup: (a, b) => `Red ${a ? '(' + a + (a > 1 ? ' players taking turns)' : ' player)') : '(bot)'} bats first against Blue ${b ? '(' + b + (b > 1 ? ' players taking turns)' : ' player)') : '(bot)'}.`,
   keys: 'Pitch: <kbd>←</kbd><kbd>→</kbd> pick, arrows aim, <kbd>Space</kbd> confirm<br>Bat: arrows move, <kbd>S</kbd> contact, <kbd>D</kbd> power',
-  help: '<li><b>Pitching</b> — <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>5</kbd> pick the pitch, <kbd>Space</kbd> to confirm</li><li>Arrows move the target, <kbd>Space</kbd> to confirm</li><li><kbd>Space</kbd> stop the bar in the green. Miss it and the pitch floats down the middle.</li><li><b>Batting</b> — arrows move the bat; follow the red ring, it shows where the pitch is heading</li><li><kbd>S</kbd> contact swing (big bat, less power) &nbsp; <kbd>D</kbd> power swing (small bat, home runs)</li><li>Swing as the ring closes on the plate. Early pulls the ball left, late pushes it right.</li><li>Fielders and runners move by themselves. Teammates take turns batting; the pitcher changes every inning.</li>',
-  _test: { flight, resolvePlay, contact, PITCHES, inZone, FIELDERS },
+  help: '<li><b>Pitching</b> — <kbd>←</kbd><kbd>→</kbd> or <kbd>1</kbd>–<kbd>5</kbd> pick the pitch, <kbd>Space</kbd> to confirm</li><li>Arrows move the target, <kbd>Space</kbd> to confirm</li><li><kbd>Space</kbd> stop the bar in the green. Miss it and the pitch floats down the middle.</li><li><b>Batting</b> — the red ring shows where the pitch is heading as soon as the pitcher winds up. Put your bat over it with the arrows.</li><li>Swing when the ring has shrunk onto its red dot: <kbd>S</kbd> contact swing (the whole bat) &nbsp; <kbd>D</kbd> power swing (only the inner circle, but home runs)</li><li>Early pulls the ball left, late pushes it right. Breaking balls drift a little on the way in.</li><li>Fielders and runners move by themselves. Teammates take turns batting; the pitcher changes every inning.</li>',
+  _test: { flight, resolvePlay, contact, PITCHES, inZone, FIELDERS, BOT_BAT },
   create(ctx) {
     const { setup, isHost, myId } = ctx, INN = INNINGS[setup.len], diff = setup.diff;
     const users = [0, 1].map(t => setup.players.filter(p => p.team === t).map(p => p.id));
@@ -235,9 +239,11 @@ const sport = SP.sports.baseball = {
       const grid = new T.LineSegments(new T.BufferGeometry().setFromPoints(inner), new T.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.28 })); grid.renderOrder = 6; zoneG.add(grid); }
     const mk = (geo, color, order = 7) => { const m = new T.Mesh(geo, flat(color)); m.renderOrder = order; m.visible = false; zoneG.add(m); return m; };
     const target = mk(new T.RingGeometry(0.045, 0.062, 24), 0xffd23f);                // the pitcher's aim
-    const bat = mk(new T.RingGeometry(0.86, 1, 32), 0x7fe3ff);                         // the batter's bat
-    const batDot = mk(new T.CircleGeometry(0.02, 12), 0x7fe3ff);
+    const bat = mk(new T.RingGeometry(0.91, 1, 40), 0x7fe3ff);                        // the batter's bat
+    const batIn = mk(new T.RingGeometry(0.93, 1, 32), 0x7fe3ff); batIn.material.opacity = 0.55;   // the smaller power-swing bat
+    const batDot = mk(new T.CircleGeometry(0.012, 12), 0x7fe3ff);
     const track = mk(new T.RingGeometry(0.88, 1, 28), 0xff5a4a);                       // where the pitch is heading
+    const trackDot = mk(new T.CircleGeometry(0.03, 16), 0xff5a4a, 8);
     const landed = mk(new T.CircleGeometry(0.037, 16), 0xffffff);                      // where it crossed the plate
     const swung = mk(new T.RingGeometry(0.86, 1, 32), 0xffffff, 6);
     const ball = gfx.ball(1, 0xfafafa, scene), ballShadow = gfx.blob(scene, 0.3);
@@ -299,7 +305,7 @@ const sport = SP.sports.baseball = {
       mode = 'pitch'; modeT = 0; view = 'pitch'; P = null; play = null; pending = null; swingSent = false; swingAnim = -1;
       pstep = iPitch() ? 'type' : ''; psel = { k: psel.k, x: 0, y: 0.8 }; cur = { x: 0, y: 0.8 };
       placeBases(); drawHud(); drawPitches(); setHint(); call(''); SP.gauge.hide();
-      ball.visible = false; ballShadow.visible = false; track.visible = false; landed.visible = false; swung.visible = false;
+      ball.visible = false; ballShadow.visible = false; track.visible = trackDot.visible = false; landed.visible = false; swung.visible = false;
       if (iPitch() && V.balls + V.strikes === 0) SP.toast('You are pitching', '#ffd23f'); else if (iBat() && V.balls + V.strikes === 0) SP.toast('You are batting', '#7fe3ff');
     }
     function pitchKey(code) {
@@ -339,12 +345,12 @@ const sport = SP.sports.baseball = {
       let x, y;
       if (wantStrike) { const edge = [0.45, 0.75, 0.95][diff]; x = (Math.random() < 0.5 ? -1 : 1) * edge * 0.22 * (0.4 + 0.6 * Math.random()); y = 0.81 + (Math.random() < 0.5 ? -1 : 1) * edge * 0.27 * (0.4 + 0.6 * Math.random()); }
       else { const side = Math.random(); x = side < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * (0.31 + Math.random() * 0.1) : (Math.random() - 0.5) * 0.4; y = side < 0.5 ? 0.5 + Math.random() * 0.6 : (Math.random() < 0.6 ? 0.36 - Math.random() * 0.1 : 1.24 + Math.random() * 0.1); }
-      return { k, x, y, ok: Math.random() < [0.72, 0.87, 0.96][diff] ? 1 : 0 };
+      return { k, x, y, ok: Math.random() < [0.72, 0.87, 0.96][diff] ? 1 : 0, slow: BOT_SLOW[diff] };
     }
-    function hostPitch(m) {
+    function hostPitch(m, slow = 1) { // slow: only the host's own bot pitcher passes this
       if (H.ph !== 'pitch') return;
       const k = clamp(m.k | 0, 0, PITCHES.length - 1), pt = PITCHES[k], ok = m.ok | 0;
-      let tx = clamp(+m.x || 0, AIM.x0, AIM.x1), ty = clamp(+m.y || 0.8, AIM.y0, AIM.y1), brk = 1, dur = pt.dur;
+      let tx = clamp(+m.x || 0, AIM.x0, AIM.x1), ty = clamp(+m.y || 0.8, AIM.y0, AIM.y1), brk = 1, dur = pt.dur * slow;
       if (!ok) { tx = gauss() * 0.04; ty = 0.82 + gauss() * 0.04; brk = 0.45; dur *= 1.1; } // missed the green: a slow one down the middle
       else if (ok === 2) dur *= 0.95;
       H.P = { k, tx: r3(tx), ty: r3(ty), ax: r3(tx - pt.bx * brk), ay: r3(ty - pt.by * brk), dur: r3(dur), ok };
@@ -353,7 +359,7 @@ const sport = SP.sports.baseball = {
       if (!human(bid)) { // a bot batter decides now, swings later
         const strike = inZone(tx, ty), off = Math.max(ZONE.x0 - tx, tx - ZONE.x1, ZONE.y0 - ty, ty - ZONE.y1, 0);
         const pSwing = strike ? [0.6, 0.74, 0.86][diff] : off < 0.12 ? [0.4, 0.27, 0.14][diff] : [0.14, 0.06, 0.02][diff];
-        H.bot = Math.random() < pSwing ? { pw: Math.random() < 0.4 ? 1 : 0, cx: tx + gauss() * [0.12, 0.085, 0.055][diff], cy: ty + gauss() * [0.12, 0.085, 0.055][diff], bt: dur + gauss() * [0.055, 0.04, 0.028][diff] } : null;
+        H.bot = Math.random() < pSwing ? { pw: Math.random() < 0.4 ? 1 : 0, cx: tx + gauss() * BOT_BAT.aim[diff], cy: ty + gauss() * BOT_BAT.aim[diff], bt: dur + gauss() * BOT_BAT.time[diff] } : null;
       }
       ctx.emit({ t: 'throw', p: H.P });
     }
@@ -370,7 +376,7 @@ const sport = SP.sports.baseball = {
       H.side = S.outs >= 3;
       H.over = S.half === 1 && S.inn >= INN && S.score[1] > S.score[0] ? 'walkoff' : null;
       H.ph = 'res'; H.t = 0; H.wait = pl ? pl.dur + 1.2 : 1.7;
-      ctx.emit({ t: 'res', call: callName, text, sw: sw ? { pw: sw.pw ? 1 : 0, cx: r3(sw.cx), cy: r3(sw.cy) } : null, play: pl, after: snap(), runs: pl ? pl.runs : 0 });
+      ctx.emit({ t: 'res', call: callName, text, sw: sw ? { pw: sw.pw ? 1 : 0, cx: r3(sw.cx), cy: r3(sw.cy) } : null, why: c && c.why || '', play: pl, after: snap(), runs: pl ? pl.runs : 0 });
     }
     function hostAdvance() {
       const finish = () => {
@@ -442,7 +448,7 @@ const sport = SP.sports.baseball = {
       hostUpdate(dt) {
         if (!started) { started = true; hostNext(); return; }
         H.t += dt;
-        if (H.ph === 'pitch') { const { pid } = who(); if (human(pid) ? H.t > 25 : H.t > H.botAt) hostPitch(botPitch()); }
+        if (H.ph === 'pitch') { const { pid } = who(); if (human(pid) ? H.t > 25 : H.t > H.botAt) { const b = botPitch(); hostPitch(b, b.slow); } }
         else if (H.ph === 'fly') { const cross = WINDUP + H.P.dur, { bid } = who(); if (H.bot !== undefined || !human(bid)) { if (H.t >= cross + 0.05) hostResolve(H.bot || null); } else if (H.t > cross + 1.5) hostResolve(null); }
         else if (H.ph === 'res') { if (H.t >= H.wait) hostAdvance(); }
         else if (H.ph === 'side') { if (H.t >= 2.8) hostNext(); }
@@ -461,9 +467,9 @@ const sport = SP.sports.baseball = {
           P = m.p; mode = 'fly'; modeT = 0; pT = 0; swingSent = false; swingAnim = -1; pstep = ''; SP.gauge.hide(); setHint();
           const pt = PITCHES[P.k]; SP.toast(pt.name + ' · ' + Math.round(pt.kmh * pt.dur / P.dur) + ' km/h', '#fff', 1.3);
         } else if (m.t === 'res') {
-          pending = m.after; track.visible = false;
+          const wasMe = iBat(); pending = m.after; track.visible = trackDot.visible = false;
           if (P) { landed.visible = true; landed.position.set(P.tx, P.ty, 0); }
-          if (m.sw) { const R = m.sw.pw ? 0.125 : 0.18; swung.visible = true; swung.position.set(m.sw.cx, m.sw.cy, 0); swung.scale.set(R * 1.5, R, 1); if (swingAnim < 0) { swingAnim = 0; SP.sfx.whoosh(); } }
+          if (m.sw) { const R = BAT[m.sw.pw ? 1 : 0]; swung.visible = true; swung.position.set(m.sw.cx, m.sw.cy, 0); swung.scale.set(R * 1.5, R, 1); if (swingAnim < 0) { swingAnim = 0; SP.sfx.whoosh(); } }
           if (m.call === 'play') { play = m.play; mode = 'play'; modeT = P ? Math.min(0, pT - WINDUP - P.dur) : 0; call(''); } // wait for the ball to reach the bat
           else {
             mode = 'res'; modeT = 0;
@@ -471,10 +477,11 @@ const sport = SP.sports.baseball = {
             call(m.text.toUpperCase(), m.call === 'ball' ? '#5bd66b' : m.call === 'foul' ? '#fff' : '#ffd23f');
             const a = m.after; V = { ...V, balls: a.balls, strikes: a.strikes, outs: a.outs, score: a.score, bases: a.bases }; drawHud(); placeBases();
             if (/Strikeout|walk/.test(m.text)) SP.banner(m.text.toUpperCase(), '', 1.4);
+            if (m.why && wasMe) SP.toast({ early: 'Too early', late: 'Too late', off: 'Bat was not on the ball' }[m.why] || '', '#ff9a8a', 1.3); // tell the batter what went wrong
           }
           setHint();
         } else if (m.t === 'side') {
-          V = m.s; mode = 'side'; modeT = 0; view = 'pitch'; call(''); dress(V.half); dressed = V.half; placeBases(); drawHud(); setHint(); ball.visible = false; ballShadow.visible = false; landed.visible = false; swung.visible = false;
+          V = m.s; mode = 'side'; modeT = 0; view = 'pitch'; call(''); dress(V.half); dressed = V.half; placeBases(); drawHud(); setHint(); ball.visible = false; ballShadow.visible = false; landed.visible = false; swung.visible = false; track.visible = trackDot.visible = false;
           SP.banner((V.half ? 'BOTTOM' : 'TOP') + ' OF ' + V.inn, SP.TEAMS[V.half].name + ' bats', 2.2); SP.sfx.whistle();
         } else if (m.t === 'left') { for (const u of users) { const i = u.indexOf(m.id); if (i >= 0) u.splice(i, 1); } drawHud(); }
       },
@@ -491,10 +498,10 @@ const sport = SP.sports.baseball = {
           if (pstep === 'loc') { psel.x = clamp(psel.x + ax.x * 0.75 * dt, AIM.x0, AIM.x1); psel.y = clamp(psel.y - ax.z * 0.75 * dt, AIM.y0, AIM.y1); }
           else if (pstep === 'gauge') { gT += dt * 1.15; SP.gauge.set(gaugeV()); if (gT >= 2) throwIt(); }
         }
-        if ((mode === 'pitch' || mode === 'fly') && iBat() && !swingSent) { cur.x = clamp(cur.x + ax.x * 1.5 * dt, AIM.x0, AIM.x1); cur.y = clamp(cur.y - ax.z * 1.5 * dt, AIM.y0, AIM.y1); }
+        if ((mode === 'pitch' || mode === 'fly') && iBat() && !swingSent) { cur.x = clamp(cur.x + ax.x * BAT_SPEED * dt, AIM.x0, AIM.x1); cur.y = clamp(cur.y - ax.z * BAT_SPEED * dt, AIM.y0, AIM.y1); }
         target.visible = mode === 'pitch' && iPitch() && (pstep === 'loc' || pstep === 'gauge'); target.position.set(psel.x, psel.y, 0);
         const showBat = (mode === 'pitch' || mode === 'fly') && iBat() && !swingSent;
-        bat.visible = batDot.visible = showBat; bat.position.set(cur.x, cur.y, 0); batDot.position.set(cur.x, cur.y, 0); bat.scale.set(0.18 * 1.5, 0.18, 1);
+        bat.visible = batIn.visible = batDot.visible = showBat; bat.position.set(cur.x, cur.y, 0); batIn.position.set(cur.x, cur.y, 0); batDot.position.set(cur.x, cur.y, 0); bat.scale.set(BAT[0] * 1.5, BAT[0], 1); batIn.scale.set(BAT[1] * 1.5, BAT[1], 1);
         zoneG.visible = view === 'pitch';
         fielders[1].visible = view !== 'pitch';
         // the pitcher's motion and the pitch
@@ -502,13 +509,18 @@ const sport = SP.sports.baseball = {
         if (pitching) { // keeps going after the call, so an early swing does not freeze the ball in mid-air
           pT += dt;
           const tau = pT - WINDUP, s = tau / P.dur;
-          if (tau < 0) { const k = 1 + tau / WINDUP; gfx.pose(pd, 0.2, lerp(0.2, 3.4, k), k < 0.5 ? k * 2.2 : (1 - k) * 2.2, 0, lerp(0, 0.3, k)); ball.visible = false; }
+          const sx = P.tx - P.ax, sy = P.ty - P.ay; // the pitch starts toward (ax, ay) and bends to (tx, ty)
+          if (tau < 0) {
+            const k = 1 + tau / WINDUP; gfx.pose(pd, 0.2, lerp(0.2, 3.4, k), k < 0.5 ? k * 2.2 : (1 - k) * 2.2, 0, lerp(0, 0.3, k)); ball.visible = false;
+            track.visible = trackDot.visible = mode === 'fly'; track.position.set(P.ax, P.ay, 0); trackDot.position.set(P.ax, P.ay, 0); track.scale.setScalar(0.34);
+          }
           else {
             gfx.pose(pd, 0.3, 1.2, 0, 0.5, 0.5);
-            const u = Math.min(s, 1.12), sx = P.tx - P.ax, sy = P.ty - P.ay; // the pitch starts toward (ax, ay) and bends to (tx, ty)
+            const u = Math.min(s, 1.12);
             const x = lerp(RELEASE[0], P.ax, u) + sx * u * u, y = lerp(RELEASE[1], P.ay, u) + sy * u * u + 0.6 * P.dur * P.dur * 4 * u * (1 - u), z = lerp(RELEASE[2], 0, u);
             ball.position.set(x, y, z); ball.scale.setScalar(0.05); ball.visible = s < 1.12; ballShadow.visible = false;
-            track.visible = s <= 1 && mode === 'fly'; if (s <= 1) { track.position.set(P.ax + sx * s * s, P.ay + sy * s * s, 0); track.scale.setScalar(lerp(0.34, 0.045, s)); }
+            track.visible = trackDot.visible = s <= 1 && mode === 'fly';
+            if (s <= 1) { const e = 1 - (1 - s) * (1 - s) * (1 - s); track.position.set(P.ax + sx * e, P.ay + sy * e, 0); trackDot.position.copy(track.position); track.scale.setScalar(lerp(0.34, 0.034, s)); } // shows most of the break early, so it can be followed
             if (mode === 'fly' && iBat() && !swingSent && tau > P.dur + 0.3) { swingSent = true; ctx.send({ t: 'take' }); setHint(); }
           }
         } else if (mode !== 'play') gfx.pose(pd, 0.2, 0.2, 0, 0, 0);
