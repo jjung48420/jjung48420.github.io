@@ -11,7 +11,7 @@
   <script>
     try { var t = localStorage.getItem('theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <main class="container">
@@ -75,11 +75,11 @@
       <p class="feedback" id="feedback"></p>
 
       <div class="actions row">
-        <button class="btn" id="hintBtn">힌트</button>
+        <button class="btn" id="hintBtn">힌트 <kbd>?</kbd></button>
         <button class="btn primary" id="gradeBtn">채점</button>
         <button class="btn primary" id="nextBtn" hidden>다음 구절</button>
       </div>
-      <p class="hint center">맞게 쓰면 다음 칸으로 넘어가요 · Enter로 다음 칸 · 띄어쓰기·문장부호는 채점하지 않아요</p>
+      <p class="hint center">맞게 쓰면 다음 칸으로 넘어가요 · Enter로 다음 칸 · <span class="kbd-tip"><kbd>?</kbd> 힌트 · </span>띄어쓰기·문장부호는 채점하지 않아요</p>
     </section>
 
     <!-- ============ 결과 ============ -->
@@ -112,7 +112,7 @@
     </section>
   </main>
 
-  <script src="verses.js?v=1"></script>
-  <script src="game.js?v=1"></script>
+  <script src="verses.js?v=2"></script>
+  <script src="game.js?v=2"></script>
 </body>
 </html>

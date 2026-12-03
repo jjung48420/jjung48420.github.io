@@ -117,3 +117,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .vcard p { margin: 0; word-break: keep-all; transition: filter .2s; }
 .hide-text .vcard { cursor: pointer; }
 .hide-text .vcard:not(.open) p { filter: blur(6px); user-select: none; }
+
+kbd {
+  font: inherit; font-size: .8em; font-weight: 500; color: var(--muted);
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg);
+}
+@media (hover: none) { #hintBtn kbd, .kbd-tip { display: none; } }

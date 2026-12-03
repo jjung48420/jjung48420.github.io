@@ -123,7 +123,12 @@
     if (isRef) inp.placeholder = '장절';
     else inp.style.width = `${Math.max(answer.length, 2) * 1.1 + 0.6}em`;
 
-    inp.addEventListener('input', (e) => { if (!e.isComposing) checkLive(inp); });
+    inp.addEventListener('input', (e) => {
+      if (e.isComposing) return;
+      // 한글 입력 중 ? 단축키를 누르면 브라우저에 따라 ?가 입력될 수 있어 제거
+      if (inp.value.includes('?')) inp.value = inp.value.replace(/\?/g, '');
+      checkLive(inp);
+    });
     inp.addEventListener('compositionend', () => checkLive(inp));
     inp.addEventListener('focus', () => { game.focused = inp; });
     inp.addEventListener('keydown', (e) => {
@@ -258,7 +263,18 @@
 
   // 힌트 버튼을 눌러도 입력칸 포커스(키보드)를 유지
   $('#hintBtn').addEventListener('pointerdown', (e) => e.preventDefault());
-  $('#hintBtn').addEventListener('click', () => {
+  $('#hintBtn').addEventListener('click', giveHint);
+
+  // 단축키: ? (Shift + /) → 힌트
+  document.addEventListener('keydown', (e) => {
+    if ($('#play').hidden || !game || game.graded) return;
+    if (e.code === 'Slash' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      giveHint();
+    }
+  });
+
+  function giveHint() {
     if (game.graded) return;
     let b = game.focused;
     if (!b || b.classList.contains('ok')) b = blanksList().find((x) => !x.classList.contains('ok'));
@@ -268,7 +284,7 @@
     b.value = '';
     b.placeholder = ans.slice(0, b.hints) + (b.hints < ans.length ? '…' : '');
     b.focus();
-  });
+  }
 
   $('#quitBtn').addEventListener('click', () => {
     if (game.results.length) renderResult(); else renderHome();
