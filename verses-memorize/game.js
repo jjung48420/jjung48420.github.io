@@ -213,12 +213,13 @@
     game.graded = true;
     const v = game.queue[game.i];
     const all = blanksList();
+    // 힌트를 쓴 칸은 맞게 써도 오답으로 처리
     let correct = 0, hints = 0;
     for (const b of all) {
       b.readOnly = true;
-      hints += b.hints;
+      if (b.hints) hints++;
       if (isCorrect(b)) {
-        correct++;
+        if (!b.hints) correct++;
         b.classList.add('ok');
       } else {
         b.classList.add('bad');
@@ -242,8 +243,8 @@
 
     const fb = $('#feedback');
     fb.textContent = perfect
-      ? (hints ? `모두 정답! (힌트 ${hints}회)` : '완벽해요! 🎉')
-      : `${total}칸 중 ${correct}칸 정답`;
+      ? '완벽해요! 🎉'
+      : `${total}칸 중 ${correct}칸 정답` + (hints ? ` · 힌트 ${hints}칸은 오답 처리` : '');
     fb.className = `feedback ${perfect ? 'ok' : 'bad'}`;
 
     $('#gradeBtn').hidden = true;
@@ -281,6 +282,7 @@
     if (!b) return;
     const ans = b.dataset.answer;
     b.hints = Math.min(b.hints + 1, ans.length);
+    b.classList.add('hinted');
     b.value = '';
     b.placeholder = ans.slice(0, b.hints) + (b.hints < ans.length ? '…' : '');
     b.focus();
@@ -307,8 +309,8 @@
       li.innerHTML = `<span class="r"></span><span class="s ${ok ? 'ok' : 'bad'}"></span>`;
       li.querySelector('.r').textContent = r.verse.ref;
       li.querySelector('.s').textContent = ok
-        ? (r.hints ? `✓ (힌트 ${r.hints})` : '✓')
-        : `${r.correct} / ${r.total}`;
+        ? '✓'
+        : `${r.correct} / ${r.total}` + (r.hints ? ` (힌트 ${r.hints})` : '');
       ul.append(li);
     }
 
