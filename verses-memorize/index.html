@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>암송 연습</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    try { var t = localStorage.getItem('theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <main class="container">
+    <header class="top">
+      <h1>암송 연습</h1>
+      <p class="sub">12월 5일 청년회 암송대회 · We can do all things through Christ</p>
+    </header>
+
+    <!-- ============ 홈 ============ -->
+    <section id="home" class="screen">
+      <div class="panel">
+        <h2>주제</h2>
+        <div class="chips" id="catChips">
+          <button data-cat="all">전체</button>
+          <button data-cat="성령">성령</button>
+          <button data-cat="성결">성결</button>
+          <button data-cat="기도">기도</button>
+        </div>
+
+        <h2>난이도</h2>
+        <div class="chips" id="levelChips">
+          <button data-level="easy">쉬움</button>
+          <button data-level="normal">보통</button>
+          <button data-level="hard">어려움</button>
+        </div>
+        <p class="hint" id="levelDesc"></p>
+
+        <label class="check"><input type="checkbox" id="shuffleToggle" checked> 순서 섞기</label>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="startBtn">시작하기</button>
+        <button class="btn" id="reviewBtn">오답 복습</button>
+        <button class="btn" id="browseBtn">구절 보기</button>
+      </div>
+
+      <div class="reset">
+        <button class="link muted" id="resetBtn">오답노트 초기화</button>
+        <div class="confirm" id="resetConfirm" hidden>
+          <span>오답노트를 모두 지울까요?</span>
+          <button class="btn small" id="resetCancel">취소</button>
+          <button class="btn small danger" id="resetOk">확인</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 게임 ============ -->
+    <section id="play" class="screen" hidden>
+      <div class="bar">
+        <span id="progress"></span>
+        <span class="tag" id="catTag"></span>
+        <button class="link" id="quitBtn">그만하기</button>
+      </div>
+      <div class="progress-track"><div id="progressFill"></div></div>
+
+      <article class="card">
+        <div class="ref" id="refArea"></div>
+        <div class="verse" id="verseArea"></div>
+      </article>
+
+      <p class="feedback" id="feedback"></p>
+
+      <div class="actions row">
+        <button class="btn" id="hintBtn">힌트</button>
+        <button class="btn primary" id="gradeBtn">채점</button>
+        <button class="btn primary" id="nextBtn" hidden>다음 구절</button>
+      </div>
+      <p class="hint center">맞게 쓰면 다음 칸으로 넘어가요 · Enter로 다음 칸 · 띄어쓰기·문장부호는 채점하지 않아요</p>
+    </section>
+
+    <!-- ============ 결과 ============ -->
+    <section id="result" class="screen" hidden>
+      <div class="panel score-panel">
+        <div class="big" id="scoreBig"></div>
+        <div class="hint" id="scoreSub"></div>
+      </div>
+      <ul class="result-list" id="resultList"></ul>
+      <div class="actions">
+        <button class="btn primary" id="retryWrongBtn">틀린 구절 다시 하기</button>
+        <button class="btn" id="retryBtn">같은 설정으로 다시</button>
+        <button class="btn" id="homeBtn">처음으로</button>
+      </div>
+    </section>
+
+    <!-- ============ 구절 보기 ============ -->
+    <section id="browse" class="screen" hidden>
+      <div class="bar">
+        <div class="chips small" id="browseChips">
+          <button data-cat="all">전체</button>
+          <button data-cat="성령">성령</button>
+          <button data-cat="성결">성결</button>
+          <button data-cat="기도">기도</button>
+        </div>
+        <button class="link" id="browseBack">뒤로</button>
+      </div>
+      <label class="check"><input type="checkbox" id="hideToggle"> 본문 가리기 (카드를 누르면 보여요)</label>
+      <div id="browseList"></div>
+    </section>
+  </main>
+
+  <script src="verses.js?v=1"></script>
+  <script src="game.js?v=1"></script>
+</body>
+</html>
