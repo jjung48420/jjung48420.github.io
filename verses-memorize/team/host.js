@@ -3,7 +3,7 @@ import {
   TEAM_COLORS, DEFAULT_TEAM_NAMES, MODES, teamCount, teamIds, $, el, show, safeGet, safeSet,
   shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
   makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, chosungText, spotWords,
-} from './common.js?v=4';
+} from './common.js?v=6';
 
 const HOST_KEY = 'verses-team:host-room';
 let code = null, base = null;

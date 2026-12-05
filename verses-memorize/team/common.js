@@ -58,7 +58,7 @@ export function splitWords(text) {
 export const MODES = {
   blank:   { label: '빈칸 채우기',  levels: ['빈칸 20%', '빈칸 40%', '빈칸 70%'] },
   chosung: { label: '초성 퀴즈',    levels: ['초성 전체 공개', '초성 앞 60%만', '초성 앞 30%만'] },
-  ref:     { label: '장절 맞히기',  levels: ['보기: 다른 구절들', '보기: 비슷한 장절 섞음', '보기: 모두 비슷한 장절'] },
+  ref:     { label: '장절 맞히기',  levels: ['보기: 다른 암송 장절', '보기: 비슷한 장절', '보기: 비슷한 장절 + 같은 주제 암송 장절'] },
   spot:    { label: '틀린 곳 찾기', levels: ['틀린 곳 1개', '틀린 곳 3개', '틀린 곳 5개'] },
   mix:     { label: '섞어서 (문제마다 바뀜)', levels: ['쉬움', '보통', '어려움'] },
 };
@@ -141,9 +141,10 @@ export function makeQuestion(type, level, vi) {
     return { type, v: vi, shown, options, answer: options.indexOf(v.ref), duration: 25 };
   }
   if (type === 'ref') {
-    const fakeN = [0, 3, 5][L];
-    const fakes = refVariants(v.ref).slice(0, fakeN);
-    const reals = realRefs(vi, 5 - fakes.length);
+    const fakes = refVariants(v.ref).slice(0, [0, 5, 3][L]);
+    const reals = L === 0
+      ? shuffle(VERSES.filter((_, i) => i !== vi)).slice(0, 5).map((x) => x.ref)
+      : realRefs(vi, 5 - fakes.length);
     const options = shuffle([v.ref, ...fakes, ...reals]);
     return { type, v: vi, options, answer: options.indexOf(v.ref), duration: 20 };
   }
