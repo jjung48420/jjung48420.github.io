@@ -2,8 +2,8 @@ import {
   r, get, set, update, remove, onValue, serverTimestamp, serverNow,
   TEAM_COLORS, DEFAULT_TEAM_NAMES, MODES, teamCount, teamIds, $, el, show, safeGet, safeSet,
   shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
-  makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, chosungText, spotWords,
-} from './common.js?v=6';
+  makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, showsChosung, normMode, chosungText, spotWords,
+} from './common.js?v=7';
 
 const HOST_KEY = 'verses-team:host-room';
 let code = null, base = null;
@@ -167,14 +167,14 @@ function renderLobby() {
   if (builtCols !== n) buildTeamCols(n);
   $('#setTeams').value = String(n);
 
-  const mode = MODES[settings.mode] ? settings.mode : 'blank';
+  const mode = normMode(settings.mode);
   $('#setMode').value = mode;
   [...$('#setLevel').options].forEach((o, k) => {
     const label = ['쉬움', '보통', '어려움'][k];
     o.textContent = mode === 'mix' ? label : `${label} · ${MODES[mode].levels[k]}`;
   });
   $('#levelDesc').textContent = mode === 'mix'
-    ? '초성 → 빈칸 → 장절 → 틀린 곳 순서로 돌아가요. 난이도는 각 게임에 똑같이 적용돼요.'
+    ? '빈칸 → 장절 → 틀린 곳 순서로 돌아가요. 난이도는 각 게임에 똑같이 적용돼요.'
     : '';
   if (settings.rounds) $('#setRounds').value = String(settings.rounds);
   if (settings.level) $('#setLevel').value = settings.level;
@@ -271,9 +271,9 @@ function renderQuestion() {
     // 초성·장절 문제는 장절이 곧 정답이라 숨김
     $('#qRef').textContent = isChoice(q) ? '' : VERSES[q.v].ref;
     const stage = $('#qVerse');
-    stage.className = 'verse stage' + (type === 'chosung' ? ' chosung' : '');
+    stage.className = 'verse stage' + (showsChosung(q) ? ' chosung' : '');
     $('#qTask').textContent = {
-      blank: '', chosung: '어떤 구절일까요?', ref: '이 구절의 장절은?',
+      blank: '', ref: showsChosung(q) ? '초성을 보고 장절을 고르세요!' : '이 구절의 장절은?',
       spot: `틀린 곳 ${(q.swaps || []).length}개를 찾으세요!`,
     }[type];
     const opts = $('#qOptions');
@@ -284,10 +284,8 @@ function renderQuestion() {
         b.style.width = `${Math.max(answer.length, 2) * 1.05 + 0.4}em`;
         return b;
       });
-    } else if (type === 'chosung') {
-      stage.textContent = chosungText(q);
     } else if (type === 'ref') {
-      stage.textContent = VERSES[q.v].text;
+      stage.textContent = showsChosung(q) ? chosungText(q) : VERSES[q.v].text;
     } else if (type === 'spot') {
       stage.textContent = spotWords(q).map((w) => (w.fake || w.core) + w.tail).join(' ');
     }

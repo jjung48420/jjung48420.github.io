@@ -2,8 +2,8 @@ import {
   r, get, set, update, push, onValue, onDisconnect, serverTimestamp, serverNow,
   TEAM_COLORS, MODES, teamCount, $, el, show, safeGet, safeSet,
   norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars,
-  typeOf, isChoice, chosungText, spotWords,
-} from './common.js?v=6';
+  typeOf, isChoice, showsChosung, chosungText, spotWords,
+} from './common.js?v=7';
 
 const NAME_KEY = 'verses-team:name';
 const pidKey = (c) => `verses-team:pid:${c}`;
@@ -165,10 +165,10 @@ function renderQuestion() {
   $('#submitBtn').hidden = isChoice(q);
   $('#submitBtn').disabled = false;
   $('#submitBtn').textContent = '제출하기';
-  $('#qTask').textContent = { blank: '', chosung: '어떤 구절일까요? 장절을 고르세요', ref: '이 구절의 장절은?' }[type] || '';
+  $('#qTask').textContent = { blank: '', ref: showsChosung(q) ? '초성을 보고 장절을 고르세요' : '이 구절의 장절은?' }[type] || '';
 
   const verse = $('#qVerse');
-  verse.className = 'verse' + (type === 'chosung' ? ' chosung' : '');
+  verse.className = 'verse' + (showsChosung(q) ? ' chosung' : '');
   const opts = $('#qOptions');
   opts.hidden = !isChoice(q);
   opts.textContent = '';
@@ -192,10 +192,8 @@ function renderQuestion() {
       });
       return inp;
     });
-  } else if (type === 'chosung') {
-    verse.textContent = chosungText(q);
   } else if (type === 'ref') {
-    verse.textContent = VERSES[q.v].text;
+    verse.textContent = showsChosung(q) ? chosungText(q) : VERSES[q.v].text;
   } else if (type === 'spot') {
     verse.textContent = '';
     for (const w of spotWords(q)) {

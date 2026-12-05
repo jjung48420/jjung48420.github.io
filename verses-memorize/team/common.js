@@ -57,16 +57,18 @@ export function splitWords(text) {
 // ---------- 게임 종류 ----------
 export const MODES = {
   blank:   { label: '빈칸 채우기',  levels: ['빈칸 20%', '빈칸 40%', '빈칸 70%'] },
-  chosung: { label: '초성 퀴즈',    levels: ['초성 전체 공개', '초성 앞 60%만', '초성 앞 30%만'] },
-  ref:     { label: '장절 맞히기',  levels: ['보기: 다른 암송 장절', '보기: 비슷한 장절', '보기: 비슷한 장절 + 같은 주제 암송 장절'] },
+  ref:     { label: '장절 맞히기',  levels: ['본문 + 다른 암송 장절 보기', '초성 + 비슷한 장절 보기', '초성 앞 절반 + 비슷한 장절 보기'] },
   spot:    { label: '틀린 곳 찾기', levels: ['틀린 곳 1개', '틀린 곳 3개', '틀린 곳 5개'] },
   mix:     { label: '섞어서 (문제마다 바뀜)', levels: ['쉬움', '보통', '어려움'] },
 };
-const MIX_ORDER = ['chosung', 'blank', 'ref', 'spot'];
+const MIX_ORDER = ['blank', 'ref', 'spot'];
 const LEVEL_IDX = { easy: 0, normal: 1, hard: 2 };
-export const typeOf = (q) => q.type || 'blank';
-export const isChoice = (q) => typeOf(q) === 'chosung' || typeOf(q) === 'ref';
-export const roundType = (mode, i) => (mode === 'mix' ? MIX_ORDER[i % MIX_ORDER.length] : mode || 'blank');
+// 초성 퀴즈는 장절 맞히기에 합쳐짐 (예전 'chosung' 데이터도 장절 맞히기로 취급)
+export const typeOf = (q) => (q.type === 'chosung' ? 'ref' : q.type || 'blank');
+export const isChoice = (q) => typeOf(q) === 'ref';
+export const showsChosung = (q) => q.shown != null;
+export const normMode = (mode) => (mode === 'chosung' ? 'ref' : MODES[mode] ? mode : 'blank');
+export const roundType = (mode, i) => (normMode(mode) === 'mix' ? MIX_ORDER[i % MIX_ORDER.length] : normMode(mode));
 
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 export function toChosung(s) {
@@ -135,18 +137,19 @@ export function makeQuestion(type, level, vi) {
   const words = splitWords(v.text);
   const idx = words.map((_, k) => k);
 
-  if (type === 'chosung') {
-    const shown = Math.min(words.length, Math.max(4, Math.ceil(words.length * [1, 0.6, 0.3][L])));
-    const options = shuffle([v.ref, ...shuffle(VERSES.filter((_, i) => i !== vi)).slice(0, 3).map((x) => x.ref)]);
-    return { type, v: vi, shown, options, answer: options.indexOf(v.ref), duration: 25 };
-  }
   if (type === 'ref') {
     const fakes = refVariants(v.ref).slice(0, [0, 5, 3][L]);
     const reals = L === 0
       ? shuffle(VERSES.filter((_, i) => i !== vi)).slice(0, 5).map((x) => x.ref)
       : realRefs(vi, 5 - fakes.length);
     const options = shuffle([v.ref, ...fakes, ...reals]);
-    return { type, v: vi, options, answer: options.indexOf(v.ref), duration: 20 };
+    const q = { type, v: vi, options, answer: options.indexOf(v.ref), duration: 20 };
+    // 보통부터는 본문 대신 초성으로 (어려움은 앞 절반만)
+    if (L >= 1) {
+      q.shown = L === 1 ? words.length : Math.max(4, Math.ceil(words.length / 2));
+      q.duration = 25;
+    }
+    return q;
   }
   if (type === 'spot') {
     const n = [1, 3, 5][L];
