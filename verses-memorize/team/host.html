@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>팀 암송 퀴즈 · 방장</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css?v=4">
+  <link rel="stylesheet" href="team.css?v=1">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body class="host">
+  <main class="wide">
+    <!-- ============ 시작 ============ -->
+    <section id="start" class="screen">
+      <div class="start-box">
+        <h1>팀 암송 퀴즈</h1>
+        <p class="sub">방장 화면 · 프로젝터에 띄워 주세요</p>
+        <div class="actions">
+          <button class="btn primary" id="createBtn" disabled>새 방 만들기</button>
+          <button class="btn" id="resumeBtn" hidden></button>
+        </div>
+        <p class="hint" id="startMsg"></p>
+      </div>
+    </section>
+
+    <!-- ============ 대기실 ============ -->
+    <section id="lobby" class="screen" hidden>
+      <div class="lobby-top">
+        <div class="join-info panel">
+          <div class="qr" id="qr"></div>
+          <div>
+            <div class="label">휴대폰으로 QR을 찍거나 접속하세요</div>
+            <div class="url" id="joinUrl"></div>
+            <div class="label">방 코드</div>
+            <div class="code" id="roomCode"></div>
+          </div>
+        </div>
+        <div class="settings panel">
+          <label>문제 수
+            <select id="setRounds">
+              <option value="5">5문제</option><option value="10">10문제</option>
+              <option value="15">15문제</option><option value="20">20문제</option>
+            </select>
+          </label>
+          <label>난이도
+            <select id="setLevel">
+              <option value="easy">쉬움 (20%)</option><option value="normal">보통 (40%)</option><option value="hard">어려움 (70%)</option>
+            </select>
+          </label>
+          <label>제한시간
+            <select id="setSeconds">
+              <option value="auto">자동 (빈칸당 6초)</option><option value="30">30초</option>
+              <option value="60">60초</option><option value="90">90초</option>
+            </select>
+          </label>
+          <div class="count" id="playerCount"></div>
+          <div class="btn-row">
+            <button class="btn" id="autoBtn">미배정 자동 배정</button>
+            <button class="btn" id="shuffleBtn">전체 섞기</button>
+          </div>
+          <button class="btn primary" id="startGameBtn">게임 시작</button>
+        </div>
+      </div>
+      <p class="hint">이름을 눌러 선택한 뒤 팀 칸을 누르면 옮겨져요 · 팀 이름은 눌러서 바꿀 수 있어요 · ×는 내보내기</p>
+      <div class="team-cols" id="teamCols"></div>
+    </section>
+
+    <!-- ============ 문제 ============ -->
+    <section id="question" class="screen" hidden>
+      <div class="q-top">
+        <span class="round" id="qRound"></span>
+        <span class="ref" id="qRef"></span>
+        <span class="timer" id="qTimer"></span>
+      </div>
+      <div class="timer-track"><div id="qTimerFill"></div></div>
+      <div class="verse stage" id="qVerse"></div>
+      <div class="q-bottom">
+        <span class="count" id="qSubmitted"></span>
+        <button class="btn" id="closeBtn">지금 마감</button>
+      </div>
+    </section>
+
+    <!-- ============ 정답 공개 ============ -->
+    <section id="reveal" class="screen" hidden>
+      <div class="q-top">
+        <span class="round" id="rRound"></span>
+        <span class="ref" id="rRef"></span>
+      </div>
+      <div class="verse stage" id="rVerse"></div>
+      <div class="reveal-grid">
+        <div class="panel">
+          <h3>이번 문제 팀 점수 <small>(팀원 평균)</small></h3>
+          <div class="bars" id="rRoundTeams"></div>
+          <h3>이번 문제 TOP 3</h3>
+          <ol class="top" id="rTop"></ol>
+        </div>
+        <div class="panel">
+          <h3>전체 순위</h3>
+          <div class="bars" id="rTotal"></div>
+        </div>
+      </div>
+      <div class="actions center-row">
+        <button class="btn primary" id="nextRoundBtn"></button>
+      </div>
+    </section>
+
+    <!-- ============ 최종 ============ -->
+    <section id="final" class="screen" hidden>
+      <h1 class="final-title">🏆 최종 결과</h1>
+      <div class="podium" id="podium"></div>
+      <div class="panel final-top">
+        <h3>개인 TOP 5</h3>
+        <ol class="top" id="fTop"></ol>
+      </div>
+      <div class="actions center-row">
+        <button class="btn" id="lobbyBtn">대기실로 돌아가기 (다시 하기)</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="../verses.js?v=4"></script>
+  <script type="module" src="host.js?v=1"></script>
+</body>
+</html>

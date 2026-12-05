@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>팀 암송 퀴즈</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css?v=4">
+  <link rel="stylesheet" href="team.css?v=1">
+</head>
+<body class="player">
+  <main class="container">
+    <header class="me-bar" id="meBar" hidden>
+      <span class="team-badge" id="meTeam"></span>
+      <span class="me-name" id="meName"></span>
+      <span class="me-score" id="meScore"></span>
+    </header>
+
+    <!-- ============ 입장 ============ -->
+    <section id="join" class="screen">
+      <header class="top">
+        <h1>팀 암송 퀴즈</h1>
+        <p class="sub">12월 5일 청년회 암송대회</p>
+      </header>
+      <form class="panel join-form" id="joinForm">
+        <label>방 코드<input id="joinCode" inputmode="numeric" maxlength="4" autocomplete="off" required></label>
+        <label>이름<input id="joinName" maxlength="10" autocomplete="off" required></label>
+        <button class="btn primary" id="joinBtn" disabled>입장하기</button>
+        <p class="error" id="joinErr"></p>
+      </form>
+    </section>
+
+    <!-- ============ 대기 ============ -->
+    <section id="wait" class="screen" hidden>
+      <div class="team-card" id="waitCard">
+        <div class="wait-label" id="waitLabel"></div>
+        <div class="wait-team" id="waitTeam"></div>
+        <div class="wait-sub" id="waitSub"></div>
+      </div>
+    </section>
+
+    <!-- ============ 문제 ============ -->
+    <section id="question" class="screen" hidden>
+      <div class="q-top small">
+        <span class="round" id="qRound"></span>
+        <span class="ref" id="qRef"></span>
+        <span class="timer" id="qTimer"></span>
+      </div>
+      <div class="timer-track"><div id="qTimerFill"></div></div>
+      <article class="card">
+        <div class="verse" id="qVerse"></div>
+      </article>
+      <button class="btn primary submit" id="submitBtn">제출하기</button>
+      <p class="feedback" id="qMsg"></p>
+    </section>
+
+    <!-- ============ 결과 ============ -->
+    <section id="reveal" class="screen" hidden>
+      <div class="panel my-result">
+        <div class="gain" id="rGain"></div>
+        <div class="hint" id="rDetail"></div>
+      </div>
+      <article class="card">
+        <div class="ref" id="rRef"></div>
+        <div class="verse" id="rVerse"></div>
+      </article>
+      <div class="panel">
+        <h3>팀 순위</h3>
+        <div class="bars" id="rTeams"></div>
+      </div>
+      <p class="hint center">방장이 다음 문제를 열 때까지 기다려 주세요</p>
+    </section>
+
+    <!-- ============ 최종 ============ -->
+    <section id="final" class="screen" hidden>
+      <div class="panel my-result">
+        <div class="hint">우리 팀</div>
+        <div class="gain" id="fTeamRank"></div>
+        <div class="hint" id="fMe"></div>
+      </div>
+      <div class="panel">
+        <h3>최종 팀 순위</h3>
+        <div class="bars" id="fTeams"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../verses.js?v=4"></script>
+  <script type="module" src="player.js?v=1"></script>
+</body>
+</html>
