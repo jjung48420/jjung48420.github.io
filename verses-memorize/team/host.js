@@ -1,8 +1,9 @@
 import {
   r, get, set, update, remove, onValue, serverTimestamp, serverNow,
-  TEAM_COLORS, DEFAULT_TEAM_NAMES, LEVELS, $, el, show, safeGet, safeSet,
-  norm, shuffle, splitWords, blankAnswers, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
-} from './common.js';
+  TEAM_COLORS, DEFAULT_TEAM_NAMES, MODES, teamCount, teamIds, $, el, show, safeGet, safeSet,
+  shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
+  makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, chosungText, spotWords,
+} from './common.js?v=3';
 
 const HOST_KEY = 'verses-team:host-room';
 let code = null, base = null;
@@ -37,7 +38,7 @@ $('#createBtn').addEventListener('click', async () => {
     await set(r(`rooms/${c}`), {
       createdAt: serverTimestamp(),
       state: { phase: 'lobby', round: 0 },
-      settings: { rounds: 10, level: 'normal', seconds: 'auto' },
+      settings: { mode: 'blank', teamCount: 4, rounds: 10, level: 'normal', seconds: 'auto' },
       teams: teamInit,
     });
     openRoom(c);
@@ -77,9 +78,12 @@ function onPlayers() {
 
 function assignUpdates(all) {
   const list = playerList();
-  const counts = [0, 0, 0, 0];
-  const targets = all ? shuffle(list) : list.filter((p) => p.team == null);
-  if (!all) list.forEach((p) => { if (p.team != null) counts[p.team]++; });
+  const n = teamCount(settings);
+  const counts = new Array(n).fill(0);
+  // 팀 수를 줄여서 없어진 팀에 있던 사람도 미배정으로 취급
+  const unassigned = (p) => p.team == null || p.team >= n;
+  const targets = all ? shuffle(list) : list.filter(unassigned);
+  if (!all) list.forEach((p) => { if (!unassigned(p)) counts[p.team]++; });
   const upd = {};
   for (const p of targets) {
     const t = counts.indexOf(Math.min(...counts));
@@ -110,8 +114,26 @@ function buildLobby() {
     $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
   }
 
+  for (const [id, key] of [['#setMode', 'mode'], ['#setTeams', 'teamCount'], ['#setRounds', 'rounds'], ['#setLevel', 'level'], ['#setSeconds', 'seconds']]) {
+    $(id).addEventListener('change', (e) => {
+      const v = key === 'rounds' || key === 'teamCount' ? Number(e.target.value) : e.target.value;
+      const upd = { [`settings/${key}`]: v };
+      // 없어지는 팀에 있던 사람은 미배정으로
+      if (key === 'teamCount') {
+        for (const p of playerList()) if (p.team != null && p.team >= v) upd[`players/${p.pid}/team`] = null;
+      }
+      update(r(base), upd);
+    });
+  }
+}
+
+let builtCols = 0;
+function buildTeamCols(n) {
+  builtCols = n;
   const cols = $('#teamCols');
-  for (const t of [null, 0, 1, 2, 3]) {
+  cols.textContent = '';
+  cols.style.gridTemplateColumns = `repeat(${n + 1}, minmax(0, 1fr))`;
+  for (const t of [null, ...teamIds(n)]) {
     const col = el('div', 'team-col');
     col.dataset.team = t == null ? '' : t;
     const head = el('div', 'team-head');
@@ -136,19 +158,24 @@ function buildLobby() {
     });
     cols.append(col);
   }
-
-  for (const [id, key] of [['#setRounds', 'rounds'], ['#setLevel', 'level'], ['#setSeconds', 'seconds']]) {
-    $(id).addEventListener('change', (e) => {
-      const v = key === 'rounds' ? Number(e.target.value) : e.target.value;
-      update(r(`${base}/settings`), { [key]: v });
-    });
-  }
 }
 
 function renderLobby() {
   show('lobby');
   if (!lobbyBuilt) buildLobby();
+  const n = teamCount(settings);
+  if (builtCols !== n) buildTeamCols(n);
+  $('#setTeams').value = String(n);
 
+  const mode = MODES[settings.mode] ? settings.mode : 'blank';
+  $('#setMode').value = mode;
+  [...$('#setLevel').options].forEach((o, k) => {
+    const label = ['쉬움', '보통', '어려움'][k];
+    o.textContent = mode === 'mix' ? label : `${label} · ${MODES[mode].levels[k]}`;
+  });
+  $('#levelDesc').textContent = mode === 'mix'
+    ? '초성 → 빈칸 → 장절 → 틀린 곳 순서로 돌아가요. 난이도는 각 게임에 똑같이 적용돼요.'
+    : '';
   if (settings.rounds) $('#setRounds').value = String(settings.rounds);
   if (settings.level) $('#setLevel').value = settings.level;
   if (settings.seconds) $('#setSeconds').value = String(settings.seconds);
@@ -197,7 +224,7 @@ $('#startGameBtn').addEventListener('click', async () => {
   const upd = assignUpdates(false);
   const newOrder = shuffle(VERSES.map((_, i) => i)).slice(0, settings.rounds || 10);
   upd.order = newOrder;
-  for (let t = 0; t < 4; t++) upd[`teams/${t}/score`] = 0;
+  for (let t = 0; t < DEFAULT_TEAM_NAMES.length; t++) upd[`teams/${t}/score`] = 0;
   for (const p of playerList()) upd[`players/${p.pid}/score`] = 0;
   upd.answers = null;
   upd.results = null;
@@ -208,16 +235,11 @@ $('#startGameBtn').addEventListener('click', async () => {
 });
 
 function startRound(i) {
-  const vi = order[i];
-  const words = splitWords(VERSES[vi].text);
-  const n = Math.max(1, Math.round(words.length * LEVELS[settings.level || 'normal'].ratio));
-  const blanks = shuffle(words.map((_, k) => k)).slice(0, n).sort((a, b) => a - b);
-  const duration = settings.seconds === 'auto' || !settings.seconds
-    ? Math.min(120, 10 + 6 * n)
-    : Number(settings.seconds);
+  const q = makeQuestion(roundType(settings.mode, i), settings.level || 'normal', order[i]);
+  const duration = settings.seconds === 'auto' || !settings.seconds ? q.duration : Number(settings.seconds);
   grading = -1;
   return update(r(base), {
-    [`questions/${i}`]: { v: vi, blanks },
+    [`questions/${i}`]: q,
     state: { phase: 'question', round: i, startedAt: serverTimestamp(), duration },
   });
 }
@@ -243,14 +265,50 @@ function renderQuestion() {
   watchAnswers(i);
   if (builtQuestion !== i) {
     builtQuestion = i;
+    const type = typeOf(q);
     $('#qRound').textContent = `${i + 1} / ${order.length}`;
-    $('#qRef').textContent = VERSES[q.v].ref;
-    renderVerse($('#qVerse'), q, (answer) => {
-      const b = el('span', 'hole');
-      b.style.width = `${Math.max(answer.length, 2) * 1.05 + 0.4}em`;
-      return b;
-    });
+    $('#qType').textContent = MODES[type].label;
+    // 초성·장절 문제는 장절이 곧 정답이라 숨김
+    $('#qRef').textContent = isChoice(q) ? '' : VERSES[q.v].ref;
+    const stage = $('#qVerse');
+    stage.className = 'verse stage' + (type === 'chosung' ? ' chosung' : '');
+    $('#qTask').textContent = {
+      blank: '', chosung: '어떤 구절일까요?', ref: '이 구절의 장절은?',
+      spot: `틀린 곳 ${(q.swaps || []).length}개를 찾으세요!`,
+    }[type];
+    const opts = $('#qOptions');
+    opts.hidden = !isChoice(q);
+    if (type === 'blank') {
+      renderVerse(stage, q, (answer) => {
+        const b = el('span', 'hole');
+        b.style.width = `${Math.max(answer.length, 2) * 1.05 + 0.4}em`;
+        return b;
+      });
+    } else if (type === 'chosung') {
+      stage.textContent = chosungText(q);
+    } else if (type === 'ref') {
+      stage.textContent = VERSES[q.v].text;
+    } else if (type === 'spot') {
+      stage.textContent = spotWords(q).map((w) => (w.fake || w.core) + w.tail).join(' ');
+    }
+    if (isChoice(q)) renderOptions(opts, q);
   }
+}
+
+const LETTERS = 'ABCDEF';
+function renderOptions(box, q, res) {
+  box.textContent = '';
+  box.classList.toggle('six', q.options.length > 4);
+  q.options.forEach((o, k) => {
+    const opt = el('div', 'opt');
+    opt.append(el('span', 'letter', LETTERS[k]), el('span', 'otext', o));
+    if (res) {
+      const pct = res.participants ? Math.round(((res.stats || [])[k] || 0) / res.participants * 100) : 0;
+      opt.append(el('span', 'pct', `${pct}%`));
+      opt.classList.add(k === q.answer ? 'correct' : 'dim');
+    }
+    box.append(opt);
+  });
 }
 
 $('#closeBtn').addEventListener('click', () => {
@@ -264,8 +322,7 @@ async function grade(i) {
   grading = i;
   const ans = (await get(r(`${base}/answers/${i}`))).val() || {};
   const q = questions[i];
-  const keys = blankAnswers(q);
-  const blankCorrect = keys.map(() => 0);
+  const stats = new Array(statsSize(q)).fill(0);
   const roundPlayers = {};
   const upd = {};
 
@@ -273,25 +330,21 @@ async function grade(i) {
     if (p.team == null) continue;
     const a = ans[p.pid];
     if (!a && !p.online) continue;
-    const vals = (a && a.vals) || [];
-    let c = 0;
-    keys.forEach((k, j) => {
-      const v = norm(vals[j]);
-      if (v && v === norm(k)) { c++; blankCorrect[j]++; }
-    });
+    const { c, total, marks } = gradeAnswer(q, a && a.vals);
+    marks.forEach((j) => { stats[j]++; });
     const secs = a && a.submittedAt ? (a.submittedAt - state.startedAt) / 1000 : state.duration;
-    const pts = pointsFor(c, keys.length, secs, state.duration);
+    const pts = pointsFor(c, total, secs, state.duration);
     roundPlayers[p.pid] = { c, pts, team: p.team, name: p.name };
     upd[`players/${p.pid}/score`] = (p.score || 0) + pts;
   }
 
-  const teamRound = [0, 1, 2, 3].map((t) => {
+  const teamRound = teamIds(teamCount(settings)).map((t) => {
     const m = Object.values(roundPlayers).filter((x) => x.team === t);
     return m.length ? Math.round(m.reduce((s, x) => s + x.pts, 0) / m.length) : 0;
   });
   teamRound.forEach((v, t) => { upd[`teams/${t}/score`] = ((teams[t] && teams[t].score) || 0) + v; });
   upd[`results/${i}`] = {
-    players: roundPlayers, teams: teamRound, blankCorrect, total: keys.length,
+    players: roundPlayers, teams: teamRound, stats, total: gradeAnswer(q, []).total,
     participants: Object.keys(roundPlayers).length,
   };
   upd.state = { ...state, phase: 'reveal' };
@@ -321,19 +374,44 @@ function renderReveal() {
   const res = results[i];
   if (!q || !res) return;
   show('reveal');
+  const type = typeOf(q);
+  const pctOf = (j) => (res.participants ? Math.round(((res.stats || res.blankCorrect || [])[j] || 0) / res.participants * 100) : 0);
   $('#rRound').textContent = `${i + 1} / ${order.length}`;
+  $('#rType').textContent = MODES[type].label;
   $('#rRef').textContent = VERSES[q.v].ref;
-  renderVerse($('#rVerse'), q, (answer, j) => {
-    const b = el('span', 'shown', answer);
-    const pct = res.participants ? Math.round(((res.blankCorrect || [])[j] || 0) / res.participants * 100) : 0;
-    b.append(el('small', null, `${pct}%`));
-    return b;
-  });
+  const stage = $('#rVerse');
+  stage.className = 'verse stage';
+  $('#rOptions').hidden = !isChoice(q);
+  if (type === 'blank') {
+    renderVerse(stage, q, (answer, j) => {
+      const b = el('span', 'shown', answer);
+      b.append(el('small', null, `${pctOf(j)}%`));
+      return b;
+    });
+  } else if (type === 'spot') {
+    stage.textContent = '';
+    let j = 0;
+    for (const w of spotWords(q)) {
+      const span = el('span', 'w');
+      if (w.fake) {
+        const b = el('span', 'shown');
+        b.append(el('s', 'fake', w.fake), ' ', w.core, el('small', null, `${pctOf(j++)}% 찾음`));
+        span.append(b);
+      } else {
+        span.textContent = w.core;
+      }
+      if (w.tail) span.append(w.tail);
+      stage.append(span, ' ');
+    }
+  } else {
+    stage.textContent = VERSES[q.v].text;
+    renderOptions($('#rOptions'), q, res);
+  }
 
-  renderBars($('#rRoundTeams'), [0, 1, 2, 3]
+  renderBars($('#rRoundTeams'), teamIds(teamCount(settings))
     .map((t) => ({ t, name: teamName(teams, t), value: (res.teams || [])[t] || 0 }))
     .sort((a, b) => b.value - a.value));
-  renderBars($('#rTotal'), rankedTeams(teams).map((x) => ({ ...x, value: x.score })));
+  renderBars($('#rTotal'), rankedTeams(teams, teamCount(settings)).map((x) => ({ ...x, value: x.score })));
 
   const top = Object.values(res.players || {}).filter((p) => p.pts > 0).sort((a, b) => b.pts - a.pts).slice(0, 3);
   renderTop($('#rTop'), top.map((p) => ({ name: p.name, team: p.team, value: p.pts })));
@@ -365,8 +443,9 @@ function renderFinal() {
   show('final');
   const podium = $('#podium');
   podium.textContent = '';
-  const medals = ['🥇', '🥈', '🥉', '4위'];
-  rankedTeams(teams).forEach((x, i) => {
+  const medals = ['🥇', '🥈', '🥉', '4위', '5위', '6위'];
+  podium.style.gridTemplateColumns = `repeat(${teamCount(settings)}, minmax(0, 1fr))`;
+  rankedTeams(teams, teamCount(settings)).forEach((x, i) => {
     const card = el('div', `pod pod-${i + 1}`);
     card.style.setProperty('--team', TEAM_COLORS[x.t]);
     card.append(el('div', 'medal', medals[i]), el('div', 'pname', x.name), el('div', 'pscore', x.score.toLocaleString()));
@@ -374,6 +453,15 @@ function renderFinal() {
   });
   const top = playerList().sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 5);
   renderTop($('#fTop'), top.map((p) => ({ name: p.name, team: p.team, value: p.score || 0 })));
+}
+
+// 중간 종료: 진행 중인 문제는 채점하지 않고 지금까지 점수로 최종 결과를 보여줌
+for (const b of document.querySelectorAll('.end-game')) {
+  b.addEventListener('click', () => {
+    if (!confirm('게임을 종료할까요?\n진행 중인 문제는 점수에 들어가지 않고, 지금까지 점수로 최종 결과를 보여줘요.')) return;
+    grading = state.round;
+    update(r(`${base}/state`), { phase: 'final' });
+  });
 }
 
 $('#lobbyBtn').addEventListener('click', () => {

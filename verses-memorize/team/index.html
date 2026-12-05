@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../style.css?v=4">
-  <link rel="stylesheet" href="team.css?v=1">
+  <link rel="stylesheet" href="team.css?v=4">
 </head>
 <body class="player">
   <main class="container">
@@ -46,13 +46,16 @@
     <section id="question" class="screen" hidden>
       <div class="q-top small">
         <span class="round" id="qRound"></span>
+        <span class="tag" id="qType"></span>
         <span class="ref" id="qRef"></span>
         <span class="timer" id="qTimer"></span>
       </div>
       <div class="timer-track"><div id="qTimerFill"></div></div>
-      <article class="card">
+      <div class="task" id="qTask"></div>
+      <article class="card" id="qCard">
         <div class="verse" id="qVerse"></div>
       </article>
+      <div class="options" id="qOptions" hidden></div>
       <button class="btn primary submit" id="submitBtn">제출하기</button>
       <p class="feedback" id="qMsg"></p>
     </section>
@@ -67,6 +70,7 @@
         <div class="ref" id="rRef"></div>
         <div class="verse" id="rVerse"></div>
       </article>
+      <div class="options" id="rOptions" hidden></div>
       <div class="panel">
         <h3>팀 순위</h3>
         <div class="bars" id="rTeams"></div>
@@ -89,6 +93,6 @@
   </main>
 
   <script src="../verses.js?v=4"></script>
-  <script type="module" src="player.js?v=1"></script>
+  <script type="module" src="player.js?v=3"></script>
 </body>
 </html>

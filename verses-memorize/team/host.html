@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../style.css?v=4">
-  <link rel="stylesheet" href="team.css?v=1">
+  <link rel="stylesheet" href="team.css?v=5">
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="host">
@@ -40,6 +40,19 @@
           </div>
         </div>
         <div class="settings panel">
+          <label>게임 종류
+            <select id="setMode">
+              <option value="blank">빈칸 채우기</option><option value="chosung">초성 퀴즈</option>
+              <option value="ref">장절 맞히기</option><option value="spot">틀린 곳 찾기</option>
+              <option value="mix">섞어서 (문제마다 바뀜)</option>
+            </select>
+          </label>
+          <label>팀 수
+            <select id="setTeams">
+              <option value="2">2팀</option><option value="3">3팀</option><option value="4">4팀</option>
+              <option value="5">5팀</option><option value="6">6팀</option>
+            </select>
+          </label>
           <label>문제 수
             <select id="setRounds">
               <option value="5">5문제</option><option value="10">10문제</option>
@@ -48,12 +61,13 @@
           </label>
           <label>난이도
             <select id="setLevel">
-              <option value="easy">쉬움 (20%)</option><option value="normal">보통 (40%)</option><option value="hard">어려움 (70%)</option>
+              <option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option>
             </select>
           </label>
+          <div class="hint level-desc" id="levelDesc"></div>
           <label>제한시간
             <select id="setSeconds">
-              <option value="auto">자동 (빈칸당 6초)</option><option value="30">30초</option>
+              <option value="auto">자동</option><option value="30">30초</option>
               <option value="60">60초</option><option value="90">90초</option>
             </select>
           </label>
@@ -73,14 +87,20 @@
     <section id="question" class="screen" hidden>
       <div class="q-top">
         <span class="round" id="qRound"></span>
+        <span class="tag" id="qType"></span>
         <span class="ref" id="qRef"></span>
         <span class="timer" id="qTimer"></span>
       </div>
       <div class="timer-track"><div id="qTimerFill"></div></div>
+      <div class="task" id="qTask"></div>
       <div class="verse stage" id="qVerse"></div>
+      <div class="options" id="qOptions" hidden></div>
       <div class="q-bottom">
         <span class="count" id="qSubmitted"></span>
-        <button class="btn" id="closeBtn">지금 마감</button>
+        <div class="q-actions">
+          <button class="btn end-game">게임 종료</button>
+          <button class="btn" id="closeBtn">지금 마감</button>
+        </div>
       </div>
     </section>
 
@@ -88,9 +108,11 @@
     <section id="reveal" class="screen" hidden>
       <div class="q-top">
         <span class="round" id="rRound"></span>
+        <span class="tag" id="rType"></span>
         <span class="ref" id="rRef"></span>
       </div>
       <div class="verse stage" id="rVerse"></div>
+      <div class="options" id="rOptions" hidden></div>
       <div class="reveal-grid">
         <div class="panel">
           <h3>이번 문제 팀 점수 <small>(팀원 평균)</small></h3>
@@ -104,6 +126,7 @@
         </div>
       </div>
       <div class="actions center-row">
+        <button class="btn end-game">게임 종료</button>
         <button class="btn primary" id="nextRoundBtn"></button>
       </div>
     </section>
@@ -123,6 +146,6 @@
   </main>
 
   <script src="../verses.js?v=4"></script>
-  <script type="module" src="host.js?v=1"></script>
+  <script type="module" src="host.js?v=4"></script>
 </body>
 </html>

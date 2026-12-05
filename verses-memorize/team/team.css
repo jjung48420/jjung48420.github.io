@@ -3,7 +3,10 @@
 .panel h3 { margin: 0 0 12px; font-size: 1.05rem; }
 .panel h3 small { color: var(--muted); font-weight: 400; }
 .panel h3 + .bars + h3 { margin-top: 20px; }
-.center-row { display: flex; justify-content: center; }
+.center-row { display: flex; justify-content: center; gap: 12px; }
+.q-actions { display: flex; gap: 10px; }
+.btn.end-game { color: var(--bad); }
+.center-row .btn.end-game { min-width: 0; }
 .center-row .btn { min-width: 260px; }
 .error { color: var(--bad); margin: 0; min-height: 1.4em; font-size: .9rem; }
 
@@ -109,9 +112,10 @@
   --team: var(--accent);
   background: var(--team); color: #fff; border-radius: 16px 16px 8px 8px; text-align: center; padding: 18px 10px;
 }
-.pod-1 { min-height: 280px; } .pod-2 { min-height: 230px; } .pod-3 { min-height: 190px; } .pod-4 { min-height: 160px; opacity: .85; }
+.pod-1 { min-height: 280px; } .pod-2 { min-height: 230px; } .pod-3 { min-height: 190px; }
+.pod-4, .pod-5, .pod-6 { min-height: 160px; opacity: .85; }
 .pod .medal { font-size: 3rem; line-height: 1.2; }
-.pod-4 .medal { font-size: 1.6rem; font-weight: 900; padding: 10px 0; }
+.pod-4 .medal, .pod-5 .medal, .pod-6 .medal { font-size: 1.6rem; font-weight: 900; padding: 10px 0; }
 .pod .pname { font-size: 1.8rem; font-weight: 900; }
 .pod .pscore { font-size: 1.4rem; font-weight: 700; opacity: .9; }
 .final-top { max-width: 560px; margin: 24px auto 0; }
@@ -134,12 +138,14 @@
 .me-name { font-weight: 700; }
 .me-score { margin-left: auto; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 
-.join-form { display: grid; gap: 14px; }
+.join-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 8px; }
 .join-form label { display: grid; gap: 6px; font-weight: 500; }
 .join-form input {
   font: inherit; font-size: 1.2rem; padding: 12px 14px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  width: 100%; min-width: 0; -webkit-appearance: none; appearance: none;
 }
+.join-form .error:empty { display: none; }
 #joinCode { letter-spacing: .3em; font-weight: 700; }
 
 .team-card {
@@ -161,3 +167,43 @@
 .res.bad { background: var(--bad-soft); }
 .res.bad b { color: var(--ok); }
 .res s { color: var(--bad); }
+
+/* ---------- 게임 종류별 ---------- */
+.task { font-weight: 900; font-size: 1.1rem; margin: 0 0 10px; color: var(--accent); }
+.task:empty { display: none; }
+.host .task { font-size: 1.8rem; }
+.verse.chosung { font-weight: 700; word-spacing: .3em; }
+.host .verse.stage.chosung { font-size: 2.6rem; }
+
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.opt {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  font: inherit; font-weight: 700; font-size: 1.15rem; color: var(--text);
+  background: var(--surface); border: 2px solid var(--border); border-radius: 12px; padding: 14px 12px;
+}
+button.opt { cursor: pointer; }
+button.opt:disabled { cursor: default; }
+.opt .letter {
+  flex: none; width: 1.8em; height: 1.8em; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font-size: .85em;
+}
+.opt .otext { flex: 1; }
+.opt .pct { color: var(--muted); font-size: .9em; }
+.opt.picked { border-color: var(--accent); background: var(--accent-soft); }
+.opt.correct { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.opt.correct .letter { background: var(--ok); color: #fff; }
+.opt.dim { opacity: .55; }
+.opt.dim.picked { opacity: 1; border-color: var(--bad); background: var(--bad-soft); }
+.host .options { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.host .options.six { grid-template-columns: repeat(3, 1fr); }
+.host .opt { font-size: 1.8rem; padding: 18px 20px; }
+
+.tok {
+  font: inherit; color: var(--text); background: var(--bg); cursor: pointer;
+  border: 1px solid var(--border); border-radius: 8px; padding: 2px 6px; margin: 2px 0; line-height: 1.6;
+}
+.tok.sel { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); font-weight: 700; text-decoration: line-through; }
+.tok:disabled { cursor: default; }
+.res.miss { background: var(--bad-soft); color: var(--bad); text-decoration: underline wavy; }
+.shown .fake { color: var(--bad); font-weight: 500; }
+.level-desc:empty { display: none; }

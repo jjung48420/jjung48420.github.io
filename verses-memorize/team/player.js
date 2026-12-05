@@ -1,14 +1,15 @@
 import {
   r, get, set, update, push, onValue, onDisconnect, serverTimestamp, serverNow,
-  TEAM_COLORS, $, el, show, safeGet, safeSet,
+  TEAM_COLORS, MODES, teamCount, $, el, show, safeGet, safeSet,
   norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars,
-} from './common.js';
+  typeOf, isChoice, chosungText, spotWords,
+} from './common.js?v=3';
 
 const NAME_KEY = 'verses-team:name';
 const pidKey = (c) => `verses-team:pid:${c}`;
 
 let code = null, base = null, pid = null, meRef = null;
-let me = null, state = {}, teams = [], questions = [], results = [];
+let me = null, state = {}, settings = {}, teams = [], questions = [], results = [];
 let builtRound = -1, submitted = false, draftTimer = null, joined = false;
 const unsubs = [];
 
@@ -70,6 +71,7 @@ function connect() {
   }));
   unsubs.push(onValue(r(`${base}/state`), (s) => { state = s.val() || {}; render(); }));
   unsubs.push(onValue(r(`${base}/teams`), (s) => { teams = s.val() || []; render(); }));
+  unsubs.push(onValue(r(`${base}/settings`), (s) => { settings = s.val() || {}; render(); }));
   unsubs.push(onValue(r(`${base}/questions`), (s) => { questions = s.val() || []; render(); }));
   unsubs.push(onValue(r(`${base}/results`), (s) => { results = s.val() || []; render(); }));
 }
@@ -130,8 +132,16 @@ function renderWait() {
 }
 
 // ---------- 문제 ----------
+const LETTERS = 'ABCDEF';
+let curQ = null, pick = null, picked = new Set();
+
 function blanks() { return [...document.querySelectorAll('#qVerse .blank')]; }
-function values() { return blanks().map((b) => b.value); }
+function values() {
+  if (!curQ) return [];
+  if (isChoice(curQ)) return pick == null ? [] : [pick];
+  if (typeOf(curQ) === 'spot') return [...picked].sort((a, b) => a - b);
+  return blanks().map((b) => b.value);
+}
 
 function renderQuestion() {
   const i = state.round;
@@ -141,43 +151,122 @@ function renderQuestion() {
   if (builtRound === i) return;
   builtRound = i;
   submitted = false;
+  curQ = q;
+  pick = null;
+  picked = new Set();
+  const type = typeOf(q);
 
-  $('#qRound').textContent = `${i + 1}번 문제`;
-  $('#qRef').textContent = VERSES[q.v].ref;
+  $('#qRound').textContent = `${i + 1}번`;
+  $('#qType').textContent = MODES[type].label;
+  // 초성·장절 문제는 장절이 곧 정답이라 숨김
+  $('#qRef').textContent = isChoice(q) ? '' : VERSES[q.v].ref;
   $('#qMsg').textContent = '';
   $('#qMsg').className = 'feedback';
+  $('#submitBtn').hidden = isChoice(q);
   $('#submitBtn').disabled = false;
   $('#submitBtn').textContent = '제출하기';
+  $('#qTask').textContent = { blank: '', chosung: '어떤 구절일까요? 장절을 고르세요', ref: '이 구절의 장절은?' }[type] || '';
 
-  renderVerse($('#qVerse'), q, (answer) => {
-    const inp = el('input', 'blank');
-    inp.type = 'text';
-    inp.autocomplete = 'off';
-    inp.spellcheck = false;
-    inp.setAttribute('autocapitalize', 'off');
-    inp.setAttribute('enterkeyhint', 'next');
-    inp.style.width = `${Math.max(answer.length, 2) * 1.1 + 0.6}em`;
-    inp.addEventListener('input', saveDraftSoon);
-    inp.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing) return;
-      e.preventDefault();
-      const all = blanks();
-      const next = all[all.indexOf(inp) + 1];
-      if (next) next.focus(); else $('#submitBtn').focus();
+  const verse = $('#qVerse');
+  verse.className = 'verse' + (type === 'chosung' ? ' chosung' : '');
+  const opts = $('#qOptions');
+  opts.hidden = !isChoice(q);
+  opts.textContent = '';
+
+  if (type === 'blank') {
+    renderVerse(verse, q, (answer) => {
+      const inp = el('input', 'blank');
+      inp.type = 'text';
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      inp.setAttribute('autocapitalize', 'off');
+      inp.setAttribute('enterkeyhint', 'next');
+      inp.style.width = `${Math.max(answer.length, 2) * 1.1 + 0.6}em`;
+      inp.addEventListener('input', saveDraftSoon);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        const all = blanks();
+        const next = all[all.indexOf(inp) + 1];
+        if (next) next.focus(); else $('#submitBtn').focus();
+      });
+      return inp;
     });
-    return inp;
-  });
+  } else if (type === 'chosung') {
+    verse.textContent = chosungText(q);
+  } else if (type === 'ref') {
+    verse.textContent = VERSES[q.v].text;
+  } else if (type === 'spot') {
+    verse.textContent = '';
+    for (const w of spotWords(q)) {
+      const tok = el('button', 'tok', w.fake || w.core);
+      tok.type = 'button';
+      tok.dataset.k = w.k;
+      tok.addEventListener('click', () => toggleSpot(w.k, tok));
+      verse.append(tok);
+      if (w.tail) verse.append(w.tail);
+      verse.append(' ');
+    }
+    updateSpotTask();
+  }
+
+  if (isChoice(q)) {
+    opts.classList.toggle('six', q.options.length > 4);
+    q.options.forEach((o, k) => {
+      const b = el('button', 'opt');
+      b.type = 'button';
+      b.append(el('span', 'letter', LETTERS[k]), el('span', 'otext', o));
+      b.addEventListener('click', () => {
+        if (submitted) return;
+        pick = k;
+        b.classList.add('picked');
+        submit(false);
+      });
+      opts.append(b);
+    });
+  }
 
   // 새로고침한 경우 입력했던 답 복원
   get(r(`${base}/answers/${i}/${pid}`)).then((s) => {
     const a = s.val();
     if (!a || builtRound !== i) return;
-    const all = blanks();
-    (a.vals || []).forEach((v, j) => { if (all[j] && v) all[j].value = v; });
+    const vals = a.vals || [];
+    if (type === 'blank') {
+      const all = blanks();
+      vals.forEach((v, j) => { if (all[j] && v) all[j].value = v; });
+    } else if (isChoice(q) && vals.length) {
+      pick = Number(vals[0]);
+      const b = opts.children[pick];
+      if (b) b.classList.add('picked');
+    } else if (type === 'spot') {
+      picked = new Set(vals.map(Number));
+      for (const t of verse.querySelectorAll('.tok')) t.classList.toggle('sel', picked.has(Number(t.dataset.k)));
+      updateSpotTask();
+    }
     if (a.submittedAt) lock('제출 완료! 다른 사람을 기다리는 중…');
   });
   const first = blanks()[0];
   if (first) first.focus({ preventScroll: true });
+}
+
+function updateSpotTask() {
+  const n = curQ.swaps.length;
+  $('#qTask').textContent = `틀린 곳 ${n}개를 찾으세요 (${picked.size}/${n} 선택)`;
+}
+
+function toggleSpot(k, tok) {
+  if (submitted) return;
+  const n = curQ.swaps.length;
+  if (picked.has(k)) picked.delete(k);
+  else if (picked.size >= n) {
+    $('#qMsg').textContent = `${n}개까지만 고를 수 있어요. 다른 걸 먼저 취소하세요`;
+    $('#qMsg').className = 'feedback bad';
+    return;
+  } else picked.add(k);
+  $('#qMsg').textContent = '';
+  tok.classList.toggle('sel', picked.has(k));
+  updateSpotTask();
+  saveDraftSoon();
 }
 
 // 제출 전에 시간이 끝나도 입력한 답이 채점되도록 중간 저장
@@ -200,6 +289,7 @@ function submit(auto) {
 function lock(msg) {
   submitted = true;
   for (const b of blanks()) b.readOnly = true;
+  for (const b of document.querySelectorAll('#qOptions .opt, #qVerse .tok')) b.disabled = true;
   document.activeElement && document.activeElement.blur();
   $('#submitBtn').disabled = true;
   $('#submitBtn').textContent = '제출됨';
@@ -225,34 +315,70 @@ function renderReveal() {
   const res = results[i];
   if (!q || !res) return;
   show('reveal');
+  const type = typeOf(q);
+  const mineKnown = builtRound === i;
+  const myVals = mineKnown ? values() : [];
 
   const mine = (res.players || {})[pid];
-  const myVals = values();
   if (mine) {
     $('#rGain').textContent = `+${mine.pts.toLocaleString()}점`;
-    $('#rDetail').textContent = `${res.total}칸 중 ${mine.c}칸 정답`;
+    $('#rDetail').textContent = isChoice(q)
+      ? (mine.c ? '정답!' : '아쉬워요, 오답')
+      : type === 'spot'
+        ? `틀린 곳 ${res.total}개 중 ${mine.c}개 찾음`
+        : `${res.total}칸 중 ${mine.c}칸 정답`;
   } else {
     $('#rGain').textContent = '참여하지 않았어요';
     $('#rDetail').textContent = '';
   }
 
   $('#rRef').textContent = VERSES[q.v].ref;
-  const keys = blankAnswers(q);
-  renderVerse($('#rVerse'), q, (answer, j) => {
-    const mineV = builtRound === i ? (myVals[j] || '') : '';
-    const ok = mineV && norm(mineV) === norm(keys[j]);
-    const wrap = el('span', 'res ' + (ok ? 'ok' : 'bad'));
-    if (!ok && mineV) wrap.append(el('s', null, mineV), ' ');
-    wrap.append(el('b', null, answer));
-    return wrap;
-  });
+  const verse = $('#rVerse');
+  const opts = $('#rOptions');
+  opts.hidden = !isChoice(q);
 
-  renderBars($('#rTeams'), rankedTeams(teams).map((x) => ({ ...x, value: x.score })), me.team);
+  if (type === 'blank') {
+    const keys = blankAnswers(q);
+    renderVerse(verse, q, (answer, j) => {
+      const mineV = myVals[j] || '';
+      const ok = mineV && norm(mineV) === norm(keys[j]);
+      const wrap = el('span', 'res ' + (ok ? 'ok' : 'bad'));
+      if (!ok && mineV) wrap.append(el('s', null, mineV), ' ');
+      wrap.append(el('b', null, answer));
+      return wrap;
+    });
+  } else if (type === 'spot') {
+    const picks = new Set(myVals.map(Number));
+    verse.textContent = '';
+    for (const w of spotWords(q)) {
+      let node;
+      if (w.fake) {
+        node = el('span', 'res ' + (picks.has(w.k) ? 'ok' : 'bad'));
+        node.append(el('s', null, w.fake), ' ', el('b', null, w.core));
+      } else {
+        node = el('span', picks.has(w.k) ? 'res miss' : null, w.core);
+      }
+      verse.append(node);
+      if (w.tail) verse.append(w.tail);
+      verse.append(' ');
+    }
+  } else {
+    verse.textContent = VERSES[q.v].text;
+    opts.textContent = '';
+    opts.classList.toggle('six', q.options.length > 4);
+    q.options.forEach((o, k) => {
+      const d = el('div', 'opt' + (k === q.answer ? ' correct' : ' dim') + (mineKnown && myVals[0] === k ? ' picked' : ''));
+      d.append(el('span', 'letter', LETTERS[k]), el('span', 'otext', o));
+      opts.append(d);
+    });
+  }
+
+  renderBars($('#rTeams'), rankedTeams(teams, teamCount(settings)).map((x) => ({ ...x, value: x.score })), me.team);
 }
 
 function renderFinal() {
   show('final');
-  const ranked = rankedTeams(teams);
+  const ranked = rankedTeams(teams, teamCount(settings));
   const idx = ranked.findIndex((x) => x.t === me.team);
   $('#fTeamRank').textContent = idx >= 0 ? `${teamName(teams, me.team)} ${idx + 1}위!` : '-';
   $('#fMe').textContent = `내 점수 ${(me.score || 0).toLocaleString()}점`;
