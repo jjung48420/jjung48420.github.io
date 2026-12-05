@@ -59,9 +59,10 @@ export const MODES = {
   blank:   { label: '빈칸 채우기',  levels: ['빈칸 20%', '빈칸 40%', '빈칸 70%'] },
   ref:     { label: '장절 맞히기',  levels: ['본문 + 다른 암송 장절 보기', '초성 + 비슷한 장절 보기', '초성 앞 절반 + 비슷한 장절 보기'] },
   spot:    { label: '틀린 곳 찾기', levels: ['틀린 곳 1개', '틀린 곳 3개', '틀린 곳 5개'] },
+  order:   { label: '순서 맞추기',  levels: ['4조각', '6조각', '8조각'] },
   mix:     { label: '섞어서 (문제마다 바뀜)', levels: ['쉬움', '보통', '어려움'] },
 };
-const MIX_ORDER = ['blank', 'ref', 'spot'];
+const MIX_ORDER = ['blank', 'ref', 'spot', 'order'];
 const LEVEL_IDX = { easy: 0, normal: 1, hard: 2 };
 // 초성 퀴즈는 장절 맞히기에 합쳐짐 (예전 'chosung' 데이터도 장절 맞히기로 취급)
 export const typeOf = (q) => (q.type === 'chosung' ? 'ref' : q.type || 'blank');
@@ -117,16 +118,92 @@ function realRefs(vi, n) {
   return others.sort((a, b) => score(b) - score(a)).slice(0, n).map((i) => VERSES[i].ref);
 }
 
-// 끝 글자가 같고 길이가 비슷한 다른 구절의 어절로 바꿔치기
+// ---------- 틀린 곳 찾기: 원래 단어를 살짝 바꾼 오답 ----------
+// 어미 바꾸기 (양방향)
+const ENDING_PAIRS = [
+  ['시리라', '느니라'], ['하리라', '하느니라'], ['리라', '니라'], ['리라', '리로다'], ['시니라', '시리라'],
+  ['느니라', '나니라'], ['이니라', '이라'], ['이라', '이로다'], ['도다', '로다'], ['니이다', '나이다'],
+  ['리이까', '리요'], ['하라', '하여라'], ['하자', '하라'], ['노라', '도다'],
+  ['하시며', '하며'], ['하시리라', '하리라'], ['하시고', '하고'], ['하시나니', '하나니'], ['하시느니라', '하느니라'],
+  ['나니', '느니'], ['하면', '하거든'], ['으면', '거든'], ['지라도', '더라도'],
+  ['치', '하지'], ['케', '하게'], ['것이요', '것이니'], ['이요', '이니'],
+  ['겠고', '리니'], ['하나', '하되'], ['으니', '으매'], ['계시니', '있으니'], ['하였노라', '하였도다'],
+];
+// 비슷한 낱말 바꾸기 (양방향, 뒤에 조사만 붙은 경우에 적용)
+const STEM_PAIRS = [
+  ['하나님', '여호와'], ['하나님', '주'], ['그리스도', '예수'], ['마음', '생각'], ['지혜', '지식'], ['명철', '지혜'],
+  ['기도', '간구'], ['평강', '평안'], ['영광', '능력'], ['시험', '환난'], ['진실', '진정'], ['비밀', '신비'],
+  ['사람', '자'], ['길', '뜻'], ['말', '입'], ['하늘', '땅'], ['금', '은'], ['성령', '성신'], ['사랑', '은혜'],
+  ['제사', '예물'], ['심령', '마음'], ['성도', '형제'], ['약속', '언약'], ['행위', '행실'], ['형상', '모양'],
+  ['나라', '뜻'], ['열매', '결실'], ['전심', '진심'], ['탄식', '눈물'], ['지각', '생각'],
+  ['너희', '우리'], ['너', '나'], ['내', '네'],
+];
+// 통째로 바꾸기 (양방향)
+const WORD_PAIRS = [
+  ['항상', '늘'], ['먼저', '오직'], ['오직', '다만'], ['또한', '그리고'], ['친히', '스스로'], ['능히', '족히'],
+  ['함부로', '급히'], ['잠잠히', '조용히'], ['즐거이', '기쁘게'], ['첫째', '먼저'], ['마땅히', '반드시'],
+  ['귀히', '천히'], ['모든', '온갖'], ['크고', '높고'], ['무엇이든지', '무엇이나'], ['의뢰하고', '의지하고'],
+  ['진실하게', '정직하게'], ['가까이', '가까이서'], ['곧', '또'], ['거기', '그곳에'], ['어디로', '어디에'],
+  ['이', '그'], ['이가', '그가'], ['이는', '그는'], ['그가', '그는'], ['하사', '하여'],
+];
+const PARTICLES = new Set(['', '은', '는', '이', '가', '을', '를', '의', '에', '에게', '께', '께서', '과', '와', '도',
+  '으로', '로', '에서', '이여', '여', '이라', '에는', '에게서', '들아', '들은', '들이', '들의', '께서는', '이니라']);
+const PARTICLE_FORMS = [['을', '를'], ['은', '는'], ['이', '가'], ['과', '와'], ['으로', '로'], ['이여', '여'], ['이라', '라'], ['이니라', '니라']];
+
+const jong = (ch) => { const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 ? c % 28 : 0; };
+const hasBatchim = (ch) => jong(ch) !== 0;
+function attach(stem, particle) {
+  const pair = PARTICLE_FORMS.find((f) => f.includes(particle));
+  if (!pair) return stem + particle;
+  const last = stem.slice(-1);
+  // ㄹ 받침 뒤에는 '로' (눈물로)
+  if (pair[0] === '으로' && jong(last) === 8) return `${stem}로`;
+  return stem + (hasBatchim(last) ? pair[0] : pair[1]);
+}
+// 어미를 바꾸다 생기는 잘못된 형태 (하시시리라, 거두느리라 …)
+const BROKEN = /시시|하하|느리라/;
+
+function subtleFakes(core) {
+  const out = new Set();
+  for (const [a, b] of ENDING_PAIRS) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (core.endsWith(x) && core.length > x.length) out.add(core.slice(0, -x.length) + y);
+    }
+  }
+  // -며 ↔ -고 (받침 있으면 -으며: 찾고 ↔ 찾으며)
+  const stemOf = (suffix) => core.slice(0, -suffix.length);
+  if (core.endsWith('으며') && core.length > 2) out.add(`${stemOf('으며')}고`);
+  else if (core.endsWith('며') && core.length > 1 && !hasBatchim(stemOf('며').slice(-1))) out.add(`${stemOf('며')}고`);
+  if (core.endsWith('고') && core.length > 1) {
+    const st = stemOf('고');
+    // ㄹ 받침은 '으' 없이 (말고 → 말며)
+    const needEu = hasBatchim(st.slice(-1)) && jong(st.slice(-1)) !== 8;
+    if (!/[겠었았였]$/.test(st)) out.add(needEu ? `${st}으며` : `${st}며`);
+  }
+  for (const [a, b] of STEM_PAIRS) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (core.startsWith(x) && PARTICLES.has(core.slice(x.length))) out.add(attach(y, core.slice(x.length)));
+    }
+  }
+  for (const [a, b] of WORD_PAIRS) {
+    if (core === a) out.add(b);
+    if (core === b) out.add(a);
+  }
+  out.delete(core);
+  return [...out].filter((w) => norm(w) !== norm(core) && !BROKEN.test(w));
+}
+
+// 바꿀 만한 비슷한 단어가 없을 때만: 끝 글자가 같은 다른 구절의 어절
 let WORD_POOL = null;
 function fakeWord(core) {
+  const subtle = subtleFakes(core);
+  if (subtle.length) return subtle[Math.floor(Math.random() * subtle.length)];
   if (!WORD_POOL) {
     WORD_POOL = [...new Set(VERSES.flatMap((v) => splitWords(v.text).map((w) => w.core)))].filter((w) => w.length >= 2);
   }
   const last = core.slice(-1);
   const ok = (w) => w !== core && norm(w) !== norm(core);
   let cands = WORD_POOL.filter((w) => ok(w) && w.slice(-1) === last && Math.abs(w.length - core.length) <= 1);
-  if (!cands.length) cands = WORD_POOL.filter((w) => ok(w) && w.length === core.length);
   if (!cands.length) cands = WORD_POOL.filter(ok);
   return cands[Math.floor(Math.random() * cands.length)];
 }
@@ -153,8 +230,22 @@ export function makeQuestion(type, level, vi) {
   }
   if (type === 'spot') {
     const n = [1, 3, 5][L];
-    const ks = shuffle(idx.filter((k) => words[k].core.length >= 2)).slice(0, n).sort((a, b) => a - b);
+    // 살짝 바꿀 수 있는 단어를 우선으로 고르고, 모자랄 때만 나머지에서
+    const subtle = shuffle(idx.filter((k) => subtleFakes(words[k].core).length));
+    const rest = shuffle(idx.filter((k) => !subtle.includes(k) && words[k].core.length >= 2));
+    const ks = [...subtle, ...rest].slice(0, n).sort((a, b) => a - b);
     return { type, v: vi, swaps: ks.map((k) => ({ k, w: fakeWord(words[k].core) })), duration: 20 + 10 * n };
+  }
+  if (type === 'order') {
+    const n = Math.min([4, 6, 8][L], words.length);
+    // 어절을 n조각에 고르게 나누고 남는 어절은 무작위 조각에 하나씩
+    const sizes = new Array(n).fill(Math.floor(words.length / n));
+    for (const j of shuffle([...Array(n).keys()]).slice(0, words.length % n)) sizes[j]++;
+    const cuts = [];
+    sizes.reduce((acc, sz) => { cuts.push(acc); return acc + sz; }, 0);
+    let perm;
+    do { perm = shuffle([...Array(n).keys()]); } while (perm.every((x, j) => x === j));
+    return { type, v: vi, cuts, perm, duration: 15 + 5 * n };
   }
   const n = Math.max(1, Math.round(words.length * [0.2, 0.4, 0.7][L]));
   const blanks = shuffle(idx).slice(0, n).sort((a, b) => a - b);
@@ -168,8 +259,15 @@ export function spotWords(q) {
   return words.map((w, k) => ({ ...w, k, fake: fakes.get(k) }));
 }
 
+// 순서 맞추기: 조각별 문장
+export function orderChunks(q) {
+  const words = splitWords(VERSES[q.v].text);
+  return q.cuts.map((c, j) => words.slice(c, q.cuts[j + 1] ?? words.length).map((w) => w.core + w.tail).join(' '));
+}
+
 export function statsSize(q) {
   if (isChoice(q)) return q.options.length;
+  if (typeOf(q) === 'order') return q.cuts.length;
   if (typeOf(q) === 'spot') return q.swaps.length;
   return q.blanks.length;
 }
@@ -180,6 +278,11 @@ export function gradeAnswer(q, vals) {
   if (isChoice(q)) {
     const pick = vals[0] == null || vals[0] === '' ? null : Number(vals[0]);
     return { c: pick === q.answer ? 1 : 0, total: 1, marks: pick == null ? [] : [pick] };
+  }
+  if (typeOf(q) === 'order') {
+    // 제자리에 놓인 조각 수
+    const marks = q.cuts.map((_, j) => j).filter((j) => vals[j] != null && Number(vals[j]) === j);
+    return { c: marks.length, total: q.cuts.length, marks };
   }
   if (typeOf(q) === 'spot') {
     const picks = vals.map(Number);

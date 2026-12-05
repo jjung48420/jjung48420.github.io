@@ -2,8 +2,8 @@ import {
   r, get, set, update, remove, onValue, serverTimestamp, serverNow,
   TEAM_COLORS, DEFAULT_TEAM_NAMES, MODES, teamCount, teamIds, $, el, show, safeGet, safeSet,
   shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
-  makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, showsChosung, normMode, chosungText, spotWords,
-} from './common.js?v=7';
+  makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, showsChosung, normMode, chosungText, spotWords, orderChunks,
+} from './common.js?v=11';
 
 const HOST_KEY = 'verses-team:host-room';
 let code = null, base = null;
@@ -275,6 +275,7 @@ function renderQuestion() {
     $('#qTask').textContent = {
       blank: '', ref: showsChosung(q) ? '초성을 보고 장절을 고르세요!' : '이 구절의 장절은?',
       spot: `틀린 곳 ${(q.swaps || []).length}개를 찾으세요!`,
+      order: '순서대로 맞추세요!',
     }[type];
     const opts = $('#qOptions');
     opts.hidden = !isChoice(q);
@@ -288,6 +289,10 @@ function renderQuestion() {
       stage.textContent = showsChosung(q) ? chosungText(q) : VERSES[q.v].text;
     } else if (type === 'spot') {
       stage.textContent = spotWords(q).map((w) => (w.fake || w.core) + w.tail).join(' ');
+    } else if (type === 'order') {
+      stage.textContent = '';
+      const chunks = orderChunks(q);
+      for (const id of q.perm) stage.append(el('span', 'chunk', chunks[id]));
     }
     if (isChoice(q)) renderOptions(opts, q);
   }
@@ -401,6 +406,13 @@ function renderReveal() {
       if (w.tail) span.append(w.tail);
       stage.append(span, ' ');
     }
+  } else if (type === 'order') {
+    stage.textContent = '';
+    orderChunks(q).forEach((c, j) => {
+      const b = el('span', 'chunk shown');
+      b.append(el('b', 'num', `${j + 1}`), c, el('small', null, `${pctOf(j)}%`));
+      stage.append(b);
+    });
   } else {
     stage.textContent = VERSES[q.v].text;
     renderOptions($('#rOptions'), q, res);

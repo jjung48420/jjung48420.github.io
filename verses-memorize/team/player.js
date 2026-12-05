@@ -2,8 +2,8 @@ import {
   r, get, set, update, push, onValue, onDisconnect, serverTimestamp, serverNow,
   TEAM_COLORS, MODES, teamCount, $, el, show, safeGet, safeSet,
   norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars,
-  typeOf, isChoice, showsChosung, chosungText, spotWords,
-} from './common.js?v=7';
+  typeOf, isChoice, showsChosung, chosungText, spotWords, orderChunks,
+} from './common.js?v=11';
 
 const NAME_KEY = 'verses-team:name';
 const pidKey = (c) => `verses-team:pid:${c}`;
@@ -133,13 +133,14 @@ function renderWait() {
 
 // ---------- 문제 ----------
 const LETTERS = 'ABCDEF';
-let curQ = null, pick = null, picked = new Set();
+let curQ = null, pick = null, picked = new Set(), seq = [];
 
 function blanks() { return [...document.querySelectorAll('#qVerse .blank')]; }
 function values() {
   if (!curQ) return [];
   if (isChoice(curQ)) return pick == null ? [] : [pick];
   if (typeOf(curQ) === 'spot') return [...picked].sort((a, b) => a - b);
+  if (typeOf(curQ) === 'order') return seq.slice();
   return blanks().map((b) => b.value);
 }
 
@@ -154,6 +155,7 @@ function renderQuestion() {
   curQ = q;
   pick = null;
   picked = new Set();
+  seq = [];
   const type = typeOf(q);
 
   $('#qRound').textContent = `${i + 1}번`;
@@ -206,6 +208,8 @@ function renderQuestion() {
       verse.append(' ');
     }
     updateSpotTask();
+  } else if (type === 'order') {
+    renderOrder();
   }
 
   if (isChoice(q)) {
@@ -240,11 +244,52 @@ function renderQuestion() {
       picked = new Set(vals.map(Number));
       for (const t of verse.querySelectorAll('.tok')) t.classList.toggle('sel', picked.has(Number(t.dataset.k)));
       updateSpotTask();
+    } else if (type === 'order') {
+      seq = vals.map(Number);
+      renderOrder();
     }
     if (a.submittedAt) lock('제출 완료! 다른 사람을 기다리는 중…');
   });
   const first = blanks()[0];
   if (first) first.focus({ preventScroll: true });
+}
+
+// 순서 맞추기: 아래 조각을 탭하면 위 답안에 순서대로 쌓이고, 답안의 조각을 탭하면 빠짐
+function renderOrder() {
+  const verse = $('#qVerse');
+  const chunks = orderChunks(curQ);
+  const n = chunks.length;
+  verse.textContent = '';
+  const ans = el('div', 'order-answer');
+  const pool = el('div', 'order-pool');
+  if (!seq.length) ans.append(el('span', 'order-empty', '아래 조각을 순서대로 탭하세요'));
+  seq.forEach((id, j) => {
+    const b = el('button', 'chunk-btn placed');
+    b.type = 'button';
+    b.append(el('b', 'num', `${j + 1}`), chunks[id]);
+    b.addEventListener('click', () => {
+      if (submitted) return;
+      seq.splice(j, 1);
+      renderOrder();
+      saveDraftSoon();
+    });
+    ans.append(b);
+  });
+  for (const id of curQ.perm) {
+    if (seq.includes(id)) continue;
+    const b = el('button', 'chunk-btn', chunks[id]);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (submitted) return;
+      seq.push(id);
+      renderOrder();
+      saveDraftSoon();
+    });
+    pool.append(b);
+  }
+  verse.append(ans, pool);
+  if (submitted) for (const b of verse.querySelectorAll('button')) b.disabled = true;
+  $('#qTask').textContent = `순서대로 맞추세요 (${seq.length}/${n})`;
 }
 
 function updateSpotTask() {
@@ -287,7 +332,7 @@ function submit(auto) {
 function lock(msg) {
   submitted = true;
   for (const b of blanks()) b.readOnly = true;
-  for (const b of document.querySelectorAll('#qOptions .opt, #qVerse .tok')) b.disabled = true;
+  for (const b of document.querySelectorAll('#qOptions .opt, #qVerse .tok, #qVerse .chunk-btn')) b.disabled = true;
   document.activeElement && document.activeElement.blur();
   $('#submitBtn').disabled = true;
   $('#submitBtn').textContent = '제출됨';
@@ -324,7 +369,9 @@ function renderReveal() {
       ? (mine.c ? '정답!' : '아쉬워요, 오답')
       : type === 'spot'
         ? `틀린 곳 ${res.total}개 중 ${mine.c}개 찾음`
-        : `${res.total}칸 중 ${mine.c}칸 정답`;
+        : type === 'order'
+          ? `${res.total}조각 중 ${mine.c}개 제자리`
+          : `${res.total}칸 중 ${mine.c}칸 정답`;
   } else {
     $('#rGain').textContent = '참여하지 않았어요';
     $('#rDetail').textContent = '';
@@ -360,6 +407,15 @@ function renderReveal() {
       if (w.tail) verse.append(w.tail);
       verse.append(' ');
     }
+  } else if (type === 'order') {
+    // 정답 순서대로 보여주고, 내가 그 자리에 맞게 놓았는지 표시
+    verse.textContent = '';
+    orderChunks(q).forEach((c, j) => {
+      const ok = myVals[j] != null && Number(myVals[j]) === j;
+      const b = el('div', 'order-res res ' + (ok ? 'ok' : 'bad'));
+      b.append(el('b', 'num', `${j + 1}`), c);
+      verse.append(b);
+    });
   } else {
     verse.textContent = VERSES[q.v].text;
     opts.textContent = '';

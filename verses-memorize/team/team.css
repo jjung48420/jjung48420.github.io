@@ -207,3 +207,29 @@ button.opt:disabled { cursor: default; }
 .res.miss { background: var(--bad-soft); color: var(--bad); text-decoration: underline wavy; }
 .shown .fake { color: var(--bad); font-weight: 500; }
 .level-desc:empty { display: none; }
+
+/* ---------- 순서 맞추기 ---------- */
+.chunk {
+  display: inline-block; border: 2px solid var(--border); background: var(--bg); border-radius: 10px;
+  padding: 0 12px; margin: 4px 6px 4px 0; line-height: 1.8;
+}
+.chunk.shown { position: relative; margin-bottom: 1.6em; }
+.chunk .num, .chunk-btn .num, .order-res .num {
+  display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin-right: 6px;
+  border-radius: 50%; background: var(--accent); color: #fff; font-size: .75em; vertical-align: .1em;
+}
+.order-answer {
+  display: flex; flex-direction: column; gap: 6px; min-height: 3.2em; padding: 8px;
+  border: 2px dashed var(--border); border-radius: 12px; margin-bottom: 12px;
+}
+.order-empty { color: var(--muted); font-size: .9rem; align-self: center; padding: 6px; }
+.order-pool { display: flex; flex-direction: column; gap: 8px; }
+.chunk-btn {
+  font: inherit; font-size: 1rem; line-height: 1.5; text-align: left; color: var(--text); cursor: pointer;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; word-break: keep-all;
+}
+.chunk-btn.placed { background: var(--accent-soft); border-color: var(--accent); }
+.chunk-btn:disabled { cursor: default; opacity: .8; }
+.player .verse:has(.order-answer) { line-height: 1.6; }
+.order-res { display: block; margin: 6px 0; padding: 6px 10px; line-height: 1.6; }
+.order-res.res .num { color: #fff; }
