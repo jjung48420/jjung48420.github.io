@@ -1,13 +1,14 @@
 import {
   r, get, set, update, remove, onValue, serverTimestamp, serverNow,
   TEAM_COLORS, DEFAULT_TEAM_NAMES, MODES, teamCount, teamIds, $, el, show, safeGet, safeSet,
-  shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars,
+  push, shuffle, renderVerse, pointsFor, teamName, rankedTeams, renderBars, gameLabel, sortedGames, cumulativeTeams,
   makeQuestion, roundType, gradeAnswer, statsSize, typeOf, isChoice, showsChosung, normMode, chosungText, spotWords, orderChunks,
-} from './common.js?v=11';
+} from './common.js?v=12';
 
 const HOST_KEY = 'verses-team:host-room';
 let code = null, base = null;
 let state = {}, settings = {}, players = {}, teams = [], questions = [], results = [], order = [];
+let game = {}, gameLog = {};
 let answers = {}, unsubAnswers = null, answersRound = -1;
 let selectedPid = null, grading = -1, builtQuestion = -1, lobbyBuilt = false;
 
@@ -61,6 +62,8 @@ function openRoom(c) {
   onValue(r(`${base}/questions`), (s) => { questions = s.val() || []; render(); });
   onValue(r(`${base}/results`), (s) => { results = s.val() || []; render(); });
   onValue(r(`${base}/order`), (s) => { order = s.val() || []; render(); });
+  onValue(r(`${base}/game`), (s) => { game = s.val() || {}; });
+  onValue(r(`${base}/history`), (s) => { gameLog = s.val() || {}; render(); });
 }
 
 function playerList() {
@@ -213,6 +216,7 @@ function renderLobby() {
     }
   }
   $('#startGameBtn').disabled = list.length === 0;
+  renderHistory($('#cumBars'), $('#historyList'));
 }
 
 $('#autoBtn').addEventListener('click', () => update(r(base), assignUpdates(false)));
@@ -224,6 +228,11 @@ $('#startGameBtn').addEventListener('click', async () => {
   const upd = assignUpdates(false);
   const newOrder = shuffle(VERSES.map((_, i) => i)).slice(0, settings.rounds || 10);
   upd.order = newOrder;
+  // 이번 게임의 기록 id (끝날 때 history/{id}에 팀 점수를 저장)
+  upd.game = {
+    id: push(r(`${base}/history`)).key,
+    mode: settings.mode || 'blank', level: settings.level || 'normal', startedAt: serverTimestamp(),
+  };
   for (let t = 0; t < DEFAULT_TEAM_NAMES.length; t++) upd[`teams/${t}/score`] = 0;
   for (const p of playerList()) upd[`players/${p.pid}/score`] = 0;
   upd.answers = null;
@@ -444,11 +453,54 @@ function renderTop(ol, rows) {
 
 $('#nextRoundBtn').addEventListener('click', () => {
   const i = state.round;
-  if (i >= order.length - 1) update(r(`${base}/state`), { phase: 'final' });
+  if (i >= order.length - 1) finishGame();
   else startRound(i + 1);
 });
 
 // ---------- 최종 ----------
+// 게임이 끝나면 팀 점수를 기록으로 남김 (채점된 문제가 없으면 남기지 않음)
+function finishGame() {
+  const upd = { 'state/phase': 'final' };
+  const played = Object.values(results || {}).filter(Boolean).length;
+  if (game.id && played > 0) {
+    const n = teamCount(settings);
+    const rec = {
+      endedAt: serverTimestamp(), mode: game.mode, level: game.level,
+      played, total: order.length, teamCount: n, teams: {},
+    };
+    for (const t of teamIds(n)) rec.teams[t] = { name: teamName(teams, t), score: (teams[t] && teams[t].score) || 0 };
+    upd[`history/${game.id}`] = rec;
+  }
+  return update(r(base), upd);
+}
+
+function renderHistory(cumEl, listEl) {
+  const games = sortedGames(gameLog);
+  renderBars(cumEl, cumulativeTeams(gameLog, teams, teamCount(settings)));
+  if (!listEl) return;
+  listEl.textContent = '';
+  if (!games.length) { listEl.append(el('p', 'hint', '아직 끝난 게임이 없어요.')); return; }
+  games.forEach((g, k) => {
+    const row = el('div', 'game-row');
+    const time = g.endedAt ? new Date(g.endedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const info = el('div', 'game-info');
+    info.append(el('b', null, `${k + 1}번째 게임`), el('span', 'hint', ` ${gameLabel(g)} · ${time}`));
+    const scores = el('div', 'game-scores');
+    for (const [t, v] of Object.entries(g.teams || {})) {
+      const chip = el('span', 'score-chip', `${v.name} ${(v.score || 0).toLocaleString()}`);
+      chip.style.setProperty('--team', TEAM_COLORS[t]);
+      scores.append(chip);
+    }
+    const del = el('button', 'btn small end-game', '삭제');
+    del.addEventListener('click', () => {
+      if (!confirm(`${k + 1}번째 게임(${gameLabel(g)})의 점수를 삭제할까요?\n누적 팀 점수에서 빠지고, 되돌릴 수 없어요.`)) return;
+      remove(r(`${base}/history/${g.id}`));
+    });
+    row.append(info, scores, del);
+    listEl.append(row);
+  });
+}
+
 function renderFinal() {
   show('final');
   const podium = $('#podium');
@@ -463,6 +515,7 @@ function renderFinal() {
   });
   const top = playerList().sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 5);
   renderTop($('#fTop'), top.map((p) => ({ name: p.name, team: p.team, value: p.score || 0 })));
+  renderHistory($('#fCum'));
 }
 
 // 중간 종료: 진행 중인 문제는 채점하지 않고 지금까지 점수로 최종 결과를 보여줌
@@ -470,7 +523,7 @@ for (const b of document.querySelectorAll('.end-game')) {
   b.addEventListener('click', () => {
     if (!confirm('게임을 종료할까요?\n진행 중인 문제는 점수에 들어가지 않고, 지금까지 점수로 최종 결과를 보여줘요.')) return;
     grading = state.round;
-    update(r(`${base}/state`), { phase: 'final' });
+    finishGame();
   });
 }
 

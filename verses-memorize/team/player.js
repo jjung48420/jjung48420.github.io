@@ -1,15 +1,15 @@
 import {
   r, get, set, update, push, onValue, onDisconnect, serverTimestamp, serverNow,
   TEAM_COLORS, MODES, teamCount, $, el, show, safeGet, safeSet,
-  norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars,
+  norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars, cumulativeTeams,
   typeOf, isChoice, showsChosung, chosungText, spotWords, orderChunks,
-} from './common.js?v=11';
+} from './common.js?v=12';
 
 const NAME_KEY = 'verses-team:name';
 const pidKey = (c) => `verses-team:pid:${c}`;
 
 let code = null, base = null, pid = null, meRef = null;
-let me = null, state = {}, settings = {}, teams = [], questions = [], results = [];
+let me = null, state = {}, settings = {}, teams = [], questions = [], results = [], gameLog = {};
 let builtRound = -1, submitted = false, draftTimer = null, joined = false;
 const unsubs = [];
 
@@ -74,6 +74,7 @@ function connect() {
   unsubs.push(onValue(r(`${base}/settings`), (s) => { settings = s.val() || {}; render(); }));
   unsubs.push(onValue(r(`${base}/questions`), (s) => { questions = s.val() || []; render(); }));
   unsubs.push(onValue(r(`${base}/results`), (s) => { results = s.val() || []; render(); }));
+  unsubs.push(onValue(r(`${base}/history`), (s) => { gameLog = s.val() || {}; render(); }));
 }
 
 function kicked() {
@@ -437,6 +438,7 @@ function renderFinal() {
   $('#fTeamRank').textContent = idx >= 0 ? `${teamName(teams, me.team)} ${idx + 1}위!` : '-';
   $('#fMe').textContent = `내 점수 ${(me.score || 0).toLocaleString()}점`;
   renderBars($('#fTeams'), ranked.map((x) => ({ ...x, value: x.score })), me.team);
+  renderBars($('#fCum'), cumulativeTeams(gameLog, teams, teamCount(settings)), me.team);
 }
 
 $('#joinBtn').disabled = false;

@@ -335,6 +335,30 @@ export function rankedTeams(teams, n) {
     .sort((a, b) => b.score - a.score);
 }
 
+// ---------- 게임 기록 / 누적 팀 점수 ----------
+const LEVEL_LABEL = { easy: '쉬움', normal: '보통', hard: '어려움' };
+export function gameLabel(rec) {
+  const mode = (MODES[normMode(rec.mode)] || MODES.blank).label;
+  return `${mode} · ${LEVEL_LABEL[rec.level] || ''} · ${rec.total}문제 중 ${rec.played}문제`;
+}
+export function sortedGames(log) {
+  return Object.entries(log || {})
+    .map(([id, rec]) => ({ id, ...rec }))
+    .sort((a, b) => (a.endedAt || 0) - (b.endedAt || 0));
+}
+// 팀 번호 기준으로 모든 게임 점수를 합산 (이름은 현재 팀 이름)
+export function cumulativeTeams(log, teams, n) {
+  let max = n;
+  for (const rec of Object.values(log || {})) {
+    for (const t of Object.keys(rec.teams || {})) max = Math.max(max, Number(t) + 1);
+  }
+  const sums = teamIds(max).map((t) => ({ t, name: teamName(teams, t), value: 0 }));
+  for (const rec of Object.values(log || {})) {
+    for (const [t, v] of Object.entries(rec.teams || {})) sums[Number(t)].value += (v && v.score) || 0;
+  }
+  return sums.sort((a, b) => b.value - a.value);
+}
+
 export function renderBars(container, rows, highlight) {
   container.textContent = '';
   const max = Math.max(1, ...rows.map((x) => x.value));

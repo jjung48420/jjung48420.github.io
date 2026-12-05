@@ -233,3 +233,20 @@ button.opt:disabled { cursor: default; }
 .player .verse:has(.order-answer) { line-height: 1.6; }
 .order-res { display: block; margin: 6px 0; padding: 6px 10px; line-height: 1.6; }
 .order-res.res .num { color: #fff; }
+
+/* ---------- 게임 기록 ---------- */
+.history-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; margin-top: 16px; }
+.game-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.game-row:last-child { border-bottom: none; }
+.game-info { font-size: .95rem; }
+.game-scores { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.game-row .btn { grid-column: 2; grid-row: 1 / span 2; }
+.score-chip {
+  --team: var(--muted);
+  border-left: 4px solid var(--team); background: var(--bg); border-radius: 6px; padding: 2px 8px;
+  font-size: .9rem; font-weight: 500; font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) { .history-grid { grid-template-columns: 1fr; } }

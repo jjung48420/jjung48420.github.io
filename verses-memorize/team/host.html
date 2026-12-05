@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../style.css?v=4">
-  <link rel="stylesheet" href="team.css?v=7">
+  <link rel="stylesheet" href="team.css?v=8">
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="host">
@@ -81,6 +81,17 @@
       </div>
       <p class="hint">이름을 눌러 선택한 뒤 팀 칸을 누르면 옮겨져요 · 팀 이름은 눌러서 바꿀 수 있어요 · ×는 내보내기</p>
       <div class="team-cols" id="teamCols"></div>
+
+      <div class="history-grid">
+        <div class="panel">
+          <h3>누적 팀 점수 <small>(끝난 게임 합계)</small></h3>
+          <div class="bars" id="cumBars"></div>
+        </div>
+        <div class="panel">
+          <h3>게임 기록</h3>
+          <div id="historyList"></div>
+        </div>
+      </div>
     </section>
 
     <!-- ============ 문제 ============ -->
@@ -133,11 +144,17 @@
 
     <!-- ============ 최종 ============ -->
     <section id="final" class="screen" hidden>
-      <h1 class="final-title">🏆 최종 결과</h1>
+      <h1 class="final-title">🏆 이번 게임 결과</h1>
       <div class="podium" id="podium"></div>
-      <div class="panel final-top">
-        <h3>개인 TOP 5</h3>
-        <ol class="top" id="fTop"></ol>
+      <div class="history-grid">
+        <div class="panel">
+          <h3>개인 TOP 5</h3>
+          <ol class="top" id="fTop"></ol>
+        </div>
+        <div class="panel">
+          <h3>누적 팀 점수 <small>(끝난 게임 합계)</small></h3>
+          <div class="bars" id="fCum"></div>
+        </div>
       </div>
       <div class="actions center-row">
         <button class="btn" id="lobbyBtn">대기실로 돌아가기 (다시 하기)</button>
@@ -146,6 +163,6 @@
   </main>
 
   <script src="../verses.js?v=4"></script>
-  <script type="module" src="host.js?v=12"></script>
+  <script type="module" src="host.js?v=13"></script>
 </body>
 </html>
