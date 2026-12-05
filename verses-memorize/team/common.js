@@ -59,7 +59,7 @@ export const MODES = {
   blank:   { label: '빈칸 채우기',  levels: ['빈칸 20%', '빈칸 40%', '빈칸 70%'] },
   chosung: { label: '초성 퀴즈',    levels: ['초성 전체 공개', '초성 앞 60%만', '초성 앞 30%만'] },
   ref:     { label: '장절 맞히기',  levels: ['보기: 다른 구절들', '보기: 비슷한 장절 섞음', '보기: 모두 비슷한 장절'] },
-  spot:    { label: '틀린 곳 찾기', levels: ['틀린 곳 1개', '틀린 곳 2개', '틀린 곳 3개'] },
+  spot:    { label: '틀린 곳 찾기', levels: ['틀린 곳 1개', '틀린 곳 3개', '틀린 곳 5개'] },
   mix:     { label: '섞어서 (문제마다 바뀜)', levels: ['쉬움', '보통', '어려움'] },
 };
 const MIX_ORDER = ['chosung', 'blank', 'ref', 'spot'];
@@ -148,7 +148,7 @@ export function makeQuestion(type, level, vi) {
     return { type, v: vi, options, answer: options.indexOf(v.ref), duration: 20 };
   }
   if (type === 'spot') {
-    const n = L + 1;
+    const n = [1, 3, 5][L];
     const ks = shuffle(idx.filter((k) => words[k].core.length >= 2)).slice(0, n).sort((a, b) => a - b);
     return { type, v: vi, swaps: ks.map((k) => ({ k, w: fakeWord(words[k].core) })), duration: 20 + 10 * n };
   }

@@ -3,7 +3,7 @@ import {
   TEAM_COLORS, MODES, teamCount, $, el, show, safeGet, safeSet,
   norm, blankAnswers, renderVerse, teamName, rankedTeams, renderBars,
   typeOf, isChoice, chosungText, spotWords,
-} from './common.js?v=3';
+} from './common.js?v=4';
 
 const NAME_KEY = 'verses-team:name';
 const pidKey = (c) => `verses-team:pid:${c}`;
