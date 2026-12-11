@@ -8,31 +8,56 @@
 </head>
 <body>
   <section id="menu">
+    <div class="menu-tools">
+      <button id="btnGuideMenu" class="codex-open" data-i18n="menu.guide">Tower &amp; enemy guide</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button data-lang="en">EN</button><button data-lang="ko">한국어</button>
+      </div>
+    </div>
     <div class="menu-inner">
       <h1 class="logo">Kingdom Guard</h1>
-      <p class="tagline">Defend the realm across ten lands. Clear a land to unlock the next one and a new tower.</p>
+      <p class="tagline" data-i18n="tagline">Defend the realm across fifteen lands. Clear a land to unlock the next one and a new tower.</p>
       <div id="towerRoster"></div>
       <div id="mapGrid"></div>
       <div class="menu-foot">
         <span id="menuProgress"></span>
-        <button id="btnResetProgress">Reset progress</button>
+        <button id="btnResetProgress" data-i18n="menu.reset">Reset progress</button>
       </div>
+    </div>
+  </section>
+
+  <section id="guide" hidden>
+    <div class="codex">
+      <header class="codex-head">
+        <button id="guideBack" class="codex-back" data-i18n="guide.back">← Back</button>
+        <h2 class="codex-title" data-i18n="guide.title">Kingdom Codex</h2>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button data-lang="en">EN</button><button data-lang="ko">한국어</button>
+        </div>
+      </header>
+      <nav class="codex-tabs" id="guideTabs">
+        <button data-tab="towers" data-i18n="guide.tabTowers">Towers</button>
+        <button data-tab="enemies" data-i18n="guide.tabEnemies">Enemies</button>
+        <button data-tab="keywords" data-i18n="guide.tabKeywords">Keywords</button>
+      </nav>
+      <div class="codex-page" id="guideBody"></div>
     </div>
   </section>
 
   <div id="app" hidden>
     <header id="topbar">
-      <button id="btnMenu" title="Menu">&#9776; Menu</button>
+      <button id="btnMenu" title="Menu" data-i18n="top.menu">&#9776; Menu</button>
       <div class="stat mapname"><span id="mapName"></span></div>
-      <div class="stat gold" title="Gold"><span class="ico">&#9679;</span><span id="goldVal">0</span></div>
-      <div class="stat lives" title="Lives"><span class="ico">&#9829;</span><span id="livesVal">0</span></div>
-      <div class="stat wave" title="Wave"><span class="lbl">Wave</span><span id="waveVal">0</span></div>
+      <div class="stat gold" title="Gold" data-i18n-title="tip.gold"><span class="ico">&#9679;</span><span id="goldVal">0</span></div>
+      <div class="stat lives" title="Lives" data-i18n-title="tip.lives"><span class="ico">&#9829;</span><span id="livesVal">0</span></div>
+      <div class="stat wave" title="Wave" data-i18n-title="tip.wave"><span class="lbl" data-i18n="top.wave">Wave</span><span id="waveVal">0</span></div>
       <div class="spacer"></div>
       <button id="btnWave" class="primary" title="Space">Start Wave 1</button>
-      <button id="btnAuto" title="Auto-start next wave (A)">Auto</button>
-      <button id="btnSpeed" title="Game speed (F)">1×</button>
-      <button id="btnPause" title="Pause (P)">Pause</button>
-      <button id="btnMute" title="Mute (M)">Sound: On</button>
+      <button id="btnAuto" title="Auto-start next wave (A)" data-i18n="top.auto" data-i18n-title="tip.auto">Auto</button>
+      <button id="btnSpeed" title="Game speed (F)" data-i18n-title="tip.speed">1×</button>
+      <button id="btnPause" title="Pause (P)" data-i18n-title="tip.pause">Pause</button>
+      <button id="btnGuide" class="codex-open" title="Towers and enemies (G)" data-i18n="top.guide" data-i18n-title="tip.guide">Guide</button>
+      <button id="btnMute" title="Mute (M)" data-i18n-title="tip.mute">Sound: On</button>
     </header>
 
     <main>
@@ -48,7 +73,7 @@
       </div>
 
       <aside id="side">
-        <h3>Towers</h3>
+        <h3 data-i18n="side.towers">Towers</h3>
         <div id="shop"></div>
 
         <div id="info">
@@ -56,12 +81,12 @@
           <p id="infoSub"></p>
           <ul id="infoStats"></ul>
           <div id="infoActions">
-            <button id="btnTarget" title="Targeting (T)">Target: First</button>
-            <button id="btnUpgrade" class="primary" title="Upgrade (U)">Upgrade</button>
-            <button id="btnSell" class="danger" title="Sell (X)">Sell</button>
+            <button id="btnTarget" title="Targeting (T)" data-i18n-title="tip.target">Target: First</button>
+            <button id="btnUpgrade" class="primary" title="Upgrade (U)" data-i18n-title="tip.upgrade">Upgrade</button>
+            <button id="btnSell" class="danger" title="Sell (X)" data-i18n-title="tip.sell">Sell</button>
           </div>
           <div id="specChoice" class="hidden">
-            <div class="spec-title">Choose a branch</div>
+            <div class="spec-title" data-i18n="side.branch">Choose a branch</div>
             <button id="btnSpecA" class="spec spec-a"><b></b><span></span></button>
             <button id="btnSpecB" class="spec spec-b"><b></b><span></span></button>
             <button id="btnSpecC" class="spec spec-c"><b></b><span></span></button>
@@ -69,27 +94,30 @@
         </div>
 
         <div id="dmgPanel">
-          <h3>Damage dealt <span class="dm-total" id="dmgTotal"></span></h3>
+          <h3><span data-i18n="side.damage">Damage dealt</span> <span class="dm-total" id="dmgTotal"></span></h3>
           <div id="dmgMeter"></div>
         </div>
 
         <div id="nextWave"></div>
 
         <details id="help">
-          <summary>Controls</summary>
+          <summary data-i18n="help.title">Controls</summary>
           <ul>
-            <li><b>1–9, 0, -</b> choose tower, click ground to build</li>
-            <li><b>Shift+click</b> build several in a row</li>
-            <li><b>Right-click / Esc</b> cancel</li>
-            <li><b>Space</b> next wave (early call = bonus gold)</li>
-            <li><b>U</b> upgrade · <b>X</b> sell · <b>T</b> targeting</li>
-            <li><b>F</b> speed · <b>P</b> pause · <b>A</b> auto-wave</li>
-            <li><b>M</b> mute · click a row in Damage dealt to select that tower</li>
+            <li data-i18n-html="help.1"></li>
+            <li data-i18n-html="help.2"></li>
+            <li data-i18n-html="help.3"></li>
+            <li data-i18n-html="help.4"></li>
+            <li data-i18n-html="help.5"></li>
+            <li data-i18n-html="help.6"></li>
+            <li data-i18n-html="help.7"></li>
+            <li data-i18n-html="help.8"></li>
           </ul>
         </details>
       </aside>
     </main>
   </div>
+  <script src="lang.js"></script>
   <script src="game.js"></script>
+  <script src="guide.js"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ const UPGRADE_COST = [0.6, 0.9, 1.3, 2.0, 2.8, 4.0]; // × base cost, indexed by
 const SPEC_COLOR = { a: '#4fc3f7', b: '#ff7043', c: '#ce93d8' };
 const SPEC_KEYS = ['a', 'b', 'c'];
 const ROMAN = ['I', 'II', 'III'];
-const MULT_KEYS = new Set(['dmg', 'range', 'rate', 'splash', 'dot', 'burn', 'income', 'slow']);
+const MULT_KEYS = new Set(['dmg', 'range', 'rate', 'splash', 'dot', 'burn', 'income', 'slow', 'knock', 'pct']);
 
 // unlock = number of maps that must be cleared first.
 // Branch tiers: numbers in MULT_KEYS multiply the stat, chainAdd adds, anything else is set.
@@ -156,8 +156,56 @@ const TOWER_TYPES = {
            tiers: [{ curse: 0.15 }, { curse: 0.25 }, { curse: 0.35 }] },
     },
   },
+  spikes: {
+    name: 'Spike Trap', cost: 60, range: 26, rate: 1.5, dmg: 14, unlock: 9, color: '#90a4ae', onRoad: true, noTarget: true,
+    desc: 'Built on the road itself. Spikes stab every enemy walking over it.',
+    specs: {
+      a: { name: 'Razor Bed', desc: 'Longer, sharper spikes that cover more of the road.',
+           tiers: [{ dmg: 1.5, range: 1.3 }, { dmg: 1.9, range: 1.45 }, { dmg: 2.6, range: 1.6 }] },
+      b: { name: 'Tar Pit', desc: 'Sticky tar badly slows everything on the trap.',
+           tiers: [{ tar: 0.45 }, { tar: 0.55 }, { tar: 0.65, dmg: 1.3 }] },
+      c: { name: 'Blast Mine', desc: 'Every few stabs the trap explodes in a big blast.',
+           tiers: [{ blast: 60, blastEvery: 4 }, { blast: 75, blastEvery: 3 }, { blast: 95, blastEvery: 3, dmg: 1.4 }] },
+    },
+  },
+  blade: {
+    name: 'Sawblade', cost: 130, range: 120, rate: 0.7, dmg: 22, projSpeed: 380, unlock: 10, color: '#4db6ac',
+    desc: 'Hurls a spinning blade that slices every enemy in its path, then flies back.',
+    specs: {
+      a: { name: 'Fan of Blades', desc: 'Throws a spread of blades at once.',
+           tiers: [{ blades: 2 }, { blades: 3 }, { blades: 4 }] },
+      b: { name: 'Serrated Edge', desc: 'Razor blades that ignore armor and cut deeper.',
+           tiers: [{ dmg: 1.4, pierce: true }, { dmg: 1.8, pierce: true }, { dmg: 2.4, pierce: true }] },
+      c: { name: 'Whirlwind', desc: 'Extra blades circle the tower, cutting anything that comes close.',
+           tiers: [{ orbit: 2 }, { orbit: 3 }, { orbit: 4, dmg: 1.3 }] },
+    },
+  },
+  quake: {
+    name: 'Earthshaker', cost: 140, range: 80, rate: 0.5, dmg: 24, knock: 22, unlock: 11, color: '#a1887f', noTarget: true,
+    desc: 'Slams the ground, hurting every enemy in range and knocking them back down the road.',
+    specs: {
+      a: { name: 'Aftershock', desc: 'Slams can stun every enemy they hit.',
+           tiers: [{ stun: 0.4, stunDur: 0.5 }, { stun: 0.6, stunDur: 0.6 }, { stun: 0.8, stunDur: 0.8 }] },
+      b: { name: 'Tremor', desc: 'Wider and much faster slams.',
+           tiers: [{ range: 1.2, rate: 1.25 }, { range: 1.3, rate: 1.45 }, { range: 1.4, rate: 1.7 }] },
+      c: { name: 'Fault Line', desc: 'Crushing slams that hurl enemies far back.',
+           tiers: [{ knock: 1.6, dmg: 1.3 }, { knock: 2, dmg: 1.6 }, { knock: 2.5, dmg: 2 }] },
+    },
+  },
+  arcane: {
+    name: 'Arcane', cost: 170, range: 140, rate: 0.8, dmg: 24, pct: 0.05, projSpeed: 420, unlock: 12, color: '#536dfe',
+    desc: 'Magic bolts that ignore armor and also deal a share of the target\'s max health.',
+    specs: {
+      a: { name: 'Disintegrate', desc: 'Bolts tear away a far bigger share of health.',
+           tiers: [{ pct: 1.6 }, { pct: 2.2 }, { pct: 2.8 }] },
+      b: { name: 'Arcane Barrage', desc: 'Fires a volley of bolts at several enemies.',
+           tiers: [{ bolts: 3 }, { bolts: 4 }, { bolts: 6 }] },
+      c: { name: 'Hex', desc: 'Bolts can turn enemies into slow, fragile frogs.',
+           tiers: [{ hex: 0.2, hexDur: 2 }, { hex: 0.28, hexDur: 2.5 }, { hex: 0.35, hexDur: 3 }] },
+    },
+  },
 };
-const TOWER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'];
+const TOWER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', 'q', 'w', 'e', 'r'];
 Object.keys(TOWER_TYPES).forEach((type, i) => { TOWER_TYPES[type].key = TOWER_KEYS[i]; });
 
 const ENEMY_TYPES = {
@@ -165,7 +213,20 @@ const ENEMY_TYPES = {
   runner: { name: 'Runner',  hp: 20,  speed: 92, reward: 3,   armor: 0, r: 9,  color: '#f0b429', lives: 1 },
   tank:   { name: 'Brute',   hp: 150, speed: 30, reward: 10,  armor: 4, r: 15, color: '#7a8b99', lives: 2 },
   boss:   { name: 'Warlord', hp: 900, speed: 24, reward: 120, armor: 6, r: 22, color: '#9b59b6', lives: 5 },
+  // Newer foes (listed in a map's `foes`). desc is shown the first time each one appears.
+  shield: { name: 'Shieldbearer', hp: 70, speed: 40, reward: 8, armor: 2, r: 13, color: '#5c8fd6', lives: 1, shield: 1,
+            desc: 'A shield soaks up damage before its health. Poison and fire barely scratch it.' },
+  slime:  { name: 'Slime', hp: 60, speed: 36, reward: 4, armor: 0, r: 13, color: '#7ee07e', lives: 1, split: 'slimeling',
+            desc: 'Splits into smaller slimes when it dies.' },
+  shaman: { name: 'Shaman', hp: 60, speed: 42, reward: 10, armor: 1, r: 11, color: '#c2589a', lives: 1, heal: 0.15,
+            desc: 'Every few seconds, heals every enemy around it.' },
+  golem:  { name: 'Golem', hp: 380, speed: 22, reward: 26, armor: 7, r: 18, color: '#8d7b68', lives: 3, ccImmune: true,
+            desc: 'Huge and armored. Cannot be slowed, stunned, frozen or hexed, and barely budges when knocked back.' },
+  slimeling: { name: 'Slimeling', hp: 22, speed: 58, reward: 1, armor: 0, r: 8, color: '#a5ef8a', lives: 1 },
 };
+
+// First wave each kind of enemy can join (grunts come every wave, a boss every 10th)
+const WAVE_FROM = { runner: 3, tank: 5, slime: 3, shield: 5, shaman: 7, golem: 10 };
 
 // Visual themes. ground = [hue, sat, light] base, vary = random spread of each.
 const THEMES = {
@@ -231,6 +292,41 @@ const THEMES = {
     pathEdge: '#9c6bff', path: '#2a2238', pebbles: ['rgba(0,0,0,0.4)', 'rgba(180,140,255,0.3)'],
     decor: 'crystal', foliage: ['#4527a0', '#9575cd'], rock: ['#2e2640', '#4a3f66'],
     water: ['#050308', '#1c1030'], shore: '#7c4dff',
+  },
+  coast: {
+    ground: [44, 48, 68], vary: [6, 10, 5], light: true,
+    tufts: ['rgba(160,130,70,0.35)', 'rgba(255,250,225,0.45)'], dots: ['#ffffff', '#f2c6a0', '#e8a0a0'],
+    pathEdge: '#6b4a2b', path: '#a57b4f', pebbles: ['rgba(90,60,30,0.45)', 'rgba(230,200,150,0.35)'],
+    decor: 'palm', foliage: ['#2e7d32', '#66bb6a'], rock: ['#8d8173', '#b5a898'],
+    water: ['#1d6f8c', '#4fb8cc'], shore: '#fff3d0',
+  },
+  grave: {
+    ground: [150, 12, 21], vary: [14, 6, 4], light: false,
+    tufts: ['rgba(0,10,5,0.45)', 'rgba(150,180,160,0.22)'], dots: ['#b2dfdb', '#e0f2f1', '#7e57c2'],
+    pathEdge: '#26241f', path: '#5e5a50', pebbles: ['rgba(20,20,15,0.5)', 'rgba(190,190,170,0.3)'],
+    decor: 'tomb', foliage: ['#6f7378', '#9ea3a8'], rock: ['#4a4d50', '#6a6d70'],
+    water: ['#10171a', '#2c4a44'], shore: '#1d2622',
+  },
+  jungle: {
+    ground: [118, 48, 24], vary: [12, 10, 4], light: false,
+    tufts: ['rgba(5,35,10,0.5)', 'rgba(140,220,90,0.3)'], dots: ['#ff4f8b', '#ffd54f', '#ff8a3d', '#ffffff'],
+    pathEdge: '#3e2a17', path: '#7a5532', pebbles: ['rgba(40,25,10,0.5)', 'rgba(180,140,90,0.35)'],
+    decor: 'fern', foliage: ['#145a2a', '#2e9a48'], rock: ['#4f5a4a', '#6f7d68'],
+    water: ['#155e63', '#3aa59a'], shore: '#4a3a1e',
+  },
+  crimson: {
+    ground: [6, 38, 22], vary: [8, 8, 4], light: false,
+    tufts: ['rgba(40,0,0,0.45)', 'rgba(255,140,110,0.22)'], dots: ['#ff5252', '#ffab91', '#3e0b0b'],
+    pathEdge: '#2a1410', path: '#8c6650', pebbles: ['rgba(40,10,5,0.5)', 'rgba(240,190,160,0.3)'],
+    decor: 'deadtree', foliage: ['#2b1712', '#5a362a'], rock: ['#4a2a24', '#6e3e34'],
+    water: ['#3d0710', '#8e1b2a'], shore: '#1f0a0a',
+  },
+  citadel: {
+    ground: [235, 10, 17], vary: [6, 6, 5], light: false, flagstones: true,
+    tufts: ['rgba(0,0,0,0.35)', 'rgba(255,215,90,0.12)'], dots: ['#ffd54f', '#b39ddb'],
+    pathEdge: '#c9a227', path: '#3b3747', pebbles: ['rgba(0,0,0,0.4)', 'rgba(255,215,120,0.25)'],
+    decor: 'obelisk', foliage: ['#16141d', '#2d2a3a'], rock: ['#24212d', '#3a3648'],
+    water: ['#08060e', '#2e2445'], shore: '#c9a227',
   },
 };
 
@@ -323,13 +419,73 @@ const MAPS = [
   {
     id: 'abyss', name: 'The Abyss', theme: 'void', difficulty: 5, seed: 59,
     cols: 40, rows: 24, waves: 40, gold: 550, lives: 25, hpMul: 3, countMul: 1.7,
-    desc: 'The final land. Three roads wind between bottomless chasms.',
+    desc: 'The darkest land yet. Three roads wind between bottomless chasms.',
     paths: [
       [[-1, 3], [14, 3], [14, 7], [26, 7], [26, 3], [34, 3], [34, 12], [39, 12]],
       [[-1, 12], [9, 12], [9, 10], [20, 10], [20, 12], [30, 12], [30, 16], [34, 16], [34, 12], [39, 12]],
       [[12, 24], [12, 19], [27, 19], [27, 16], [34, 16], [34, 12], [39, 12]],
     ],
     water: [[2, 5, 6, 9], [15, 13, 18, 16], [28, 8, 32, 10], [36, 15, 38, 20], [21, 21, 25, 23], [17, 0, 23, 4]],
+  },
+  // Lands 11–15 bring new kinds of foes (foes: extra enemy types that join the waves)
+  {
+    id: 'coast', name: 'Shipwreck Coast', theme: 'coast', difficulty: 6, seed: 67,
+    cols: 40, rows: 24, waves: 40, gold: 600, lives: 25, hpMul: 3.1, countMul: 1.6,
+    foes: ['slime', 'shield'],
+    desc: 'Raiders storm ashore on two roads. Slimes split apart and shieldbearers soak up hits.',
+    paths: [
+      [[-1, 4], [10, 4], [10, 10], [4, 10], [4, 17], [16, 17], [16, 8], [24, 8], [24, 15], [32, 15], [32, 11], [39, 11]],
+      [[20, -1], [20, 5], [28, 5], [28, 1], [34, 1], [34, 11], [39, 11]],
+    ],
+    water: [[19, 10, 21, 13], [27, 18, 39, 23], [36, 15, 39, 17], [0, 20, 9, 23], [37, 0, 39, 2]],
+  },
+  {
+    id: 'graveyard', name: 'Hollow Graveyard', theme: 'grave', difficulty: 6, seed: 71,
+    cols: 42, rows: 25, waves: 40, gold: 650, lives: 25, hpMul: 3.3, countMul: 1.6,
+    foes: ['slime', 'shield', 'shaman'],
+    desc: 'Three roads wind between the tombs. Shamans heal every enemy around them.',
+    paths: [
+      [[-1, 3], [12, 3], [12, 8], [6, 8], [6, 13], [18, 13], [18, 6], [28, 6], [28, 12], [41, 12]],
+      [[-1, 21], [10, 21], [10, 17], [23, 17], [23, 21], [33, 21], [33, 12], [41, 12]],
+      [[22, -1], [22, 2], [35, 2], [35, 8], [38, 8], [38, 12], [41, 12]],
+    ],
+    water: [[14, 9, 16, 11], [26, 15, 30, 18], [1, 16, 4, 18], [38, 18, 41, 24]],
+  },
+  {
+    id: 'jungle', name: 'Emerald Jungle', theme: 'jungle', difficulty: 6, seed: 83,
+    cols: 42, rows: 26, waves: 45, gold: 700, lives: 25, hpMul: 3.5, countMul: 1.65, speedMul: 1.15,
+    foes: ['slime', 'shield', 'shaman', 'golem'],
+    desc: 'Two fast trails cross the river to two castles. Stone golems shrug off every slow and stun.',
+    paths: [
+      [[-1, 4], [8, 4], [8, 10], [15, 10], [15, 3], [27, 3], [27, 9], [34, 9], [34, 4], [41, 4]],
+      [[-1, 20], [7, 20], [7, 15], [14, 15], [14, 22], [28, 22], [28, 15], [35, 15], [35, 20], [41, 20]],
+    ],
+    water: [[19, 0, 21, 25], [1, 7, 4, 10], [37, 10, 40, 13]],
+  },
+  {
+    id: 'crimson', name: 'Crimson Wastes', theme: 'crimson', difficulty: 7, seed: 89,
+    cols: 44, rows: 26, waves: 45, gold: 750, lives: 25, hpMul: 3.7, countMul: 1.7,
+    foes: ['slime', 'shield', 'shaman', 'golem'],
+    desc: 'Three roads cross a blood-red desert. Every kind of foe marches here.',
+    paths: [
+      [[-1, 2], [9, 2], [9, 8], [3, 8], [3, 12], [14, 12], [14, 3], [24, 3], [24, 9], [32, 9], [32, 3], [39, 3], [39, 13], [43, 13]],
+      [[-1, 23], [6, 23], [6, 17], [17, 17], [17, 22], [29, 22], [29, 17], [39, 17], [39, 13], [43, 13]],
+      [[21, 26], [21, 13], [43, 13]],
+    ],
+    water: [[18, 6, 21, 9], [0, 14, 2, 20], [10, 19, 13, 25], [41, 0, 43, 6], [33, 20, 37, 25]],
+  },
+  {
+    id: 'citadel', name: 'The Shadow Citadel', theme: 'citadel', difficulty: 7, seed: 97,
+    cols: 44, rows: 27, waves: 50, gold: 800, lives: 30, hpMul: 4, countMul: 1.75, speedMul: 1.1,
+    foes: ['slime', 'shield', 'shaman', 'golem'],
+    desc: 'The final fortress. Four portals, four roads and the strongest armies of all.',
+    paths: [
+      [[-1, 3], [10, 3], [10, 9], [17, 9], [17, 3], [27, 3], [27, 7], [33, 7], [33, 13], [43, 13]],
+      [[-1, 23], [10, 23], [10, 17], [17, 17], [17, 23], [27, 23], [27, 19], [33, 19], [33, 13], [43, 13]],
+      [[22, -1], [22, 13], [43, 13]],
+      [[22, 27], [22, 13], [43, 13]],
+    ],
+    water: [[2, 10, 6, 16], [12, 12, 15, 14], [37, 3, 41, 8], [37, 18, 41, 23]],
   },
 ];
 
@@ -486,6 +642,87 @@ function drawDecor(g, t, theme) {
       g.fillStyle = 'rgba(180,140,255,0.15)'; circle(g, t.x, t.y, 14 * s); g.fill();
       break;
     }
+    case 'palm': {
+      g.lineCap = 'round';
+      g.strokeStyle = '#8a6a3e'; g.lineWidth = 4 * s;
+      g.beginPath(); g.moveTo(t.x, t.y + 11 * s); g.quadraticCurveTo(t.x + 6 * s, t.y - 2 * s, t.x + 2 * s, t.y - 15 * s); g.stroke();
+      g.strokeStyle = 'rgba(60,40,20,0.45)'; g.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const yy = t.y + (8 - i * 6) * s, xx = t.x + (1 + i * 1.1) * s;
+        g.beginPath(); g.moveTo(xx - 2 * s, yy); g.lineTo(xx + 2 * s, yy - s); g.stroke();
+      }
+      g.lineCap = 'butt';
+      const tx = t.x + 2 * s, ty = t.y - 15 * s;
+      [-2.9, -2.2, -1.6, -0.95, -0.3, 0.35].forEach((a, i) => {
+        g.save(); g.translate(tx, ty); g.rotate(a);
+        g.fillStyle = i % 2 ? lite : dark; ellipse(g, 9 * s, 1.5 * s, 10 * s, 3 * s); g.fill();
+        g.restore();
+      });
+      g.fillStyle = '#6b4a2b';
+      circle(g, tx - 2 * s, ty + 2 * s, 2 * s); g.fill(); circle(g, tx + 2 * s, ty + 2.5 * s, 2 * s); g.fill();
+      break;
+    }
+    case 'tomb': {
+      if (Math.floor(t.x * 7 + t.y * 13) % 3 === 0) {
+        // stone cross
+        g.fillStyle = dark; g.fillRect(t.x - 2.5 * s, t.y - 15 * s, 5 * s, 26 * s); g.fillRect(t.x - 8 * s, t.y - 9 * s, 16 * s, 4.5 * s);
+        g.fillStyle = lite; g.fillRect(t.x - 2.5 * s, t.y - 15 * s, 2 * s, 26 * s); g.fillRect(t.x - 8 * s, t.y - 9 * s, 16 * s, 1.5 * s);
+      } else {
+        g.fillStyle = dark;
+        g.beginPath(); g.moveTo(t.x - 8 * s, t.y + 10 * s); g.lineTo(t.x - 8 * s, t.y - 6 * s);
+        g.arc(t.x, t.y - 6 * s, 8 * s, Math.PI, 0); g.lineTo(t.x + 8 * s, t.y + 10 * s); g.closePath(); g.fill();
+        g.fillStyle = lite; g.fillRect(t.x - 8 * s, t.y - 6 * s, 2.5 * s, 16 * s);
+        g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(t.x, t.y - 10 * s); g.lineTo(t.x, t.y + s); g.moveTo(t.x - 3 * s, t.y - 6 * s); g.lineTo(t.x + 3 * s, t.y - 6 * s); g.stroke();
+      }
+      g.fillStyle = 'rgba(45,38,28,0.85)'; ellipse(g, t.x, t.y + 11 * s, 10 * s, 3 * s); g.fill();
+      g.fillStyle = 'rgba(200,255,240,0.07)'; ellipse(g, t.x + 4 * s, t.y + 5 * s, 15 * s, 5 * s); g.fill();
+      break;
+    }
+    case 'fern': {
+      for (const [a, len, i] of [[-2.6, 15, 0], [-2.1, 18, 1], [-1.57, 21, 0], [-1.05, 18, 1], [-0.55, 15, 0]]) {
+        g.save(); g.translate(t.x, t.y + 9 * s); g.rotate(a);
+        g.fillStyle = i ? lite : dark; ellipse(g, len * 0.55 * s, 0, len * 0.55 * s, 4 * s); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(2 * s, 0); g.lineTo(len * s, 0); g.stroke();
+        g.restore();
+      }
+      g.fillStyle = '#ff4f8b'; circle(g, t.x + 5 * s, t.y - 3 * s, 2.6 * s); g.fill();
+      g.fillStyle = '#ffd54f'; circle(g, t.x + 5 * s, t.y - 3 * s, 1.1 * s); g.fill();
+      break;
+    }
+    case 'deadtree': {
+      g.lineCap = 'round'; g.strokeStyle = dark;
+      g.lineWidth = 4 * s;
+      g.beginPath(); g.moveTo(t.x, t.y + 11 * s); g.lineTo(t.x + s, t.y - 6 * s); g.stroke();
+      g.lineWidth = 2.2 * s;
+      g.beginPath();
+      g.moveTo(t.x + s, t.y - 6 * s); g.lineTo(t.x - 7 * s, t.y - 15 * s);
+      g.moveTo(t.x + s, t.y - 4 * s); g.lineTo(t.x + 9 * s, t.y - 13 * s);
+      g.moveTo(t.x + s, t.y - 6 * s); g.lineTo(t.x + 2 * s, t.y - 19 * s);
+      g.stroke();
+      g.lineWidth = 1.2 * s;
+      g.beginPath();
+      g.moveTo(t.x - 4 * s, t.y - 11 * s); g.lineTo(t.x - 9 * s, t.y - 10 * s);
+      g.moveTo(t.x + 6 * s, t.y - 10 * s); g.lineTo(t.x + 6 * s, t.y - 17 * s);
+      g.stroke();
+      g.strokeStyle = lite;
+      g.beginPath(); g.moveTo(t.x - s, t.y + 9 * s); g.lineTo(t.x - 0.5 * s, t.y - 5 * s); g.stroke();
+      g.lineCap = 'butt';
+      g.fillStyle = '#e8dcc8'; ellipse(g, t.x + 7 * s, t.y + 9 * s, 2.5 * s, 1.5 * s); g.fill();
+      break;
+    }
+    case 'obelisk': {
+      g.fillStyle = '#3a3648'; g.fillRect(t.x - 8 * s, t.y + 7 * s, 16 * s, 4 * s);
+      g.fillStyle = dark;
+      poly(g, [[t.x - 6 * s, t.y + 8 * s], [t.x - 4 * s, t.y - 14 * s], [t.x, t.y - 20 * s], [t.x + 4 * s, t.y - 14 * s], [t.x + 6 * s, t.y + 8 * s]]); g.fill();
+      g.fillStyle = lite;
+      poly(g, [[t.x - 6 * s, t.y + 8 * s], [t.x - 4 * s, t.y - 14 * s], [t.x, t.y - 20 * s], [t.x - s, t.y + 8 * s]]); g.fill();
+      g.fillStyle = 'rgba(255,213,79,0.14)'; circle(g, t.x, t.y - 4 * s, 9 * s); g.fill();
+      g.strokeStyle = '#ffd54f'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(t.x, t.y - 11 * s); g.lineTo(t.x - 2 * s, t.y - 6 * s); g.lineTo(t.x + 2 * s, t.y - 3 * s); g.lineTo(t.x, t.y + 2 * s); g.stroke();
+      break;
+    }
   }
 }
 
@@ -568,6 +805,13 @@ function buildMap(def, scale) {
         g.fillRect(c * TILE, r * TILE, TILE + 0.5, TILE + 0.5);
       }
     }
+    if (theme.flagstones) {
+      // a paved floor: dark seams with a faint lit edge on each slab
+      g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,0.45)';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) g.strokeRect(c * TILE, r * TILE, TILE, TILE);
+      g.lineWidth = 1; g.strokeStyle = 'rgba(255,230,160,0.05)';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) g.strokeRect(c * TILE + 2, r * TILE + 2, TILE - 4, TILE - 4);
+    }
     const area = cols * rows;
     for (let i = 0; i < area * 2.4; i++) {
       const x = r2() * w, y = r2() * h;
@@ -608,14 +852,13 @@ function buildMap(def, scale) {
         }
       }
     }
-    // Draw each road layer across all paths so overlapping sections blend cleanly
+    // Draw each road layer across all paths as one stroke, so see-through layers
+    // don't get darker or lighter where roads share the same tiles
     const stroke = (width, color, oy = 0) => {
       g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.lineCap = 'round';
-      for (const p of paths) {
-        g.beginPath();
-        p.wps.forEach((pt, i) => (i ? g.lineTo(pt.x, pt.y + oy) : g.moveTo(pt.x, pt.y + oy)));
-        g.stroke();
-      }
+      g.beginPath();
+      for (const p of paths) p.wps.forEach((pt, i) => (i ? g.lineTo(pt.x, pt.y + oy) : g.moveTo(pt.x, pt.y + oy)));
+      g.stroke();
     };
     stroke(TILE + 4, 'rgba(0,0,0,0.25)', 3);
     stroke(TILE + 2, theme.pathEdge);
@@ -648,8 +891,14 @@ function buildMap(def, scale) {
       }
     }
   });
+  // Road tiles, shown while placing a trap
+  const roadGrid = makeLayer(w, h, scale, g => {
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
+    g.lineWidth = 1;
+    for (const k of pathTiles) g.strokeRect((k % cols) * TILE + 0.5, Math.floor(k / cols) * TILE + 0.5, TILE - 1, TILE - 1);
+  });
 
-  return { def, theme, cols, rows, w, h, paths, pathTiles, blocked, decor, portals, castles, bg, grid };
+  return { def, theme, cols, rows, w, h, paths, pathTiles, blocked, decor, portals, castles, bg, grid, roadGrid };
 }
 
 // Current map globals (set by loadMap)
@@ -744,6 +993,14 @@ const Sound = {
       case 'flame':   if (this.ok(name, 0.12)) this.noise(0.14, { vol: 0.05, freq: 900 }); break;
       case 'rocket':  if (this.ok(name, 0.1)) { this.noise(0.25, { vol: 0.1, freq: 1500 }); this.tone(200, 0.25, { type: 'sawtooth', vol: 0.03, slide: 300 }); } break;
       case 'laser':   if (this.ok(name, 0.25)) this.tone(95, 0.25, { type: 'sawtooth', vol: 0.015 }); break;
+      case 'stab':    if (this.ok(name, 0.08)) { this.noise(0.06, { vol: 0.08, freq: 3000 }); this.tone(520, 0.05, { vol: 0.025, slide: -200 }); } break;
+      case 'quake':   if (this.ok(name, 0.15)) { this.noise(0.35, { vol: 0.3, freq: 220 }); this.tone(70, 0.35, { type: 'sine', vol: 0.25, slide: -30 }); } break;
+      case 'arcane':  if (this.ok(name, 0.08)) { this.tone(660, 0.18, { type: 'sine', vol: 0.06, slide: 440 }); this.tone(990, 0.12, { type: 'triangle', vol: 0.03, delay: 0.04 }); } break;
+      case 'blade':   if (this.ok(name, 0.08)) { this.noise(0.1, { vol: 0.06, freq: 2500 }); this.tone(820, 0.1, { type: 'triangle', vol: 0.03, slide: -300 }); } break;
+      case 'heal':    if (this.ok(name, 0.3)) this.tone(880, 0.18, { type: 'sine', vol: 0.04, slide: 300 }); break;
+      case 'split':   if (this.ok(name, 0.06)) this.tone(300, 0.1, { type: 'sine', vol: 0.06, slide: 200 }); break;
+      case 'shieldbreak': if (this.ok(name, 0.06)) { this.noise(0.12, { vol: 0.12, freq: 5000 }); this.tone(1200, 0.1, { vol: 0.03, slide: -600 }); } break;
+      case 'ribbit':  if (this.ok(name, 0.15)) { this.tone(180, 0.06, { vol: 0.05, slide: 60 }); this.tone(200, 0.07, { vol: 0.05, slide: 80, delay: 0.09 }); } break;
       case 'coin':    if (this.ok(name, 0.05)) { this.tone(1200, 0.08, { type: 'triangle', vol: 0.08 }); this.tone(1600, 0.12, { type: 'triangle', vol: 0.08, delay: 0.06 }); } break;
       case 'crit':    if (this.ok(name, 0.08)) this.tone(1500, 0.08, { type: 'square', vol: 0.04, slide: 500 }); break;
       case 'kill':    if (this.ok(name, 0.04)) this.tone(rand(500, 700), 0.08, { vol: 0.035, slide: 300 }); break;
@@ -767,15 +1024,23 @@ const Sound = {
 const Progress = {
   key: 'kingdom-guard-v2',
   data: { unlocked: 1, best: {} },
+  open: false, // every land and tower is available for this visit only, and nothing is saved
   load() {
     try {
       const d = JSON.parse(localStorage.getItem(this.key));
       if (d && typeof d.unlocked === 'number') this.data = { unlocked: d.unlocked, best: d.best || {} };
     } catch (e) { /* storage unavailable: play without saving */ }
+    // Saves made before new lands were added stopped counting at the old last land
+    MAPS.forEach((m, i) => {
+      const b = this.data.best[m.id];
+      if (b && b.stars) this.data.unlocked = Math.max(this.data.unlocked, Math.min(MAPS.length, i + 2));
+    });
   },
-  save() {
+  write() {
     try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) { /* ignore */ }
   },
+  save() { if (!this.open) this.write(); },
+  unlockedMaps() { return this.open ? MAPS.length : this.data.unlocked; },
   record(index, wave, won, stars) {
     const id = MAPS[index].id;
     const b = this.data.best[id] || { wave: 0, stars: 0 };
@@ -791,9 +1056,10 @@ const Progress = {
     b.endless = Math.max(b.endless || 0, wave);
     this.save();
   },
-  reset() { this.data = { unlocked: 1, best: {} }; this.save(); },
+  reset() { this.data = { unlocked: 1, best: {} }; this.write(); },
   // Number of maps cleared in order (the final map counts once it has stars)
   cleared() {
+    if (this.open) return MAPS.length;
     const last = this.data.best[MAPS[MAPS.length - 1].id];
     return this.data.unlocked - 1 + (last && last.stars ? 1 : 0);
   },
@@ -819,6 +1085,10 @@ function statsFor(type, level, spec) {
     missiles: d.missiles ? d.missiles + (level >= 2 ? 1 : 0) : 0,
     ramp: d.ramp || 0, beams: d.ramp ? 1 : 0,
     buff: d.buff ? d.buff + 0.05 * level : 0, rangeBuff: 0, rateBuff: 0,
+    knock: d.knock ? d.knock * (1 + 0.08 * level) : 0,
+    pct: d.pct ? d.pct * (1 + 0.08 * level) : 0,
+    blades: type === 'blade' ? 1 : 0,
+    bolts: type === 'arcane' ? 1 : 0,
   };
   if (level > CHOICE_LEVEL && spec) {
     for (const [k, v] of Object.entries(d.specs[spec].tiers[level - CHOICE_LEVEL - 1])) {
@@ -833,7 +1103,7 @@ function statsFor(type, level, spec) {
 }
 
 const tierOf = t => (t.spec ? t.level - CHOICE_LEVEL : 0); // 1–3 once a branch is chosen
-const towerTitle = t => (t.spec ? `${t.def.specs[t.spec].name} ${ROMAN[tierOf(t) - 1]}` : `Level ${t.level + 1}`);
+const towerTitle = t => (t.spec ? `${specName(t.type, t.spec)} ${ROMAN[tierOf(t) - 1]}` : T('info.level', { n: t.level + 1 }));
 
 let towerSeq = 0;
 class Tower {
@@ -869,6 +1139,7 @@ class Tower {
   upgradeCost() { return this.level >= MAX_LEVEL ? null : Math.round(this.def.cost * UPGRADE_COST[this.level]); }
   sellValue() { return Math.floor(this.spent * SELL_RATIO); }
   get attacks() { return this.type !== 'mine' && this.type !== 'beacon'; }
+  get aims() { return this.attacks && !this.def.noTarget; } // has a targeting mode
 }
 
 // Beacons boost towers in range (the strongest beacon wins; they don't stack).
@@ -901,6 +1172,8 @@ class Enemy {
     const n = wave - 1;
     this.type = type;
     this.def = def;
+    this.wave = wave;
+    this.pathIndex = pathIndex;
     this.path = PATHS[pathIndex];
     // Map difficulty scales how fast enemies grow, so early waves stay fair on every map
     let hp = def.hp * (1 + (0.22 * n + 0.024 * n * n) * MAP.def.hpMul);
@@ -913,7 +1186,10 @@ class Enemy {
     this.speed = def.speed * (1 + Math.min(0.25, n * 0.008) + Math.min(0.4, extra * 0.012)) * (MAP.def.speedMul || 1);
     this.r = def.r;
     this.d = 0;
-    this.lateral = type === 'boss' ? 0 : rand(-6, 6);
+    this.lateral = type === 'boss' || type === 'golem' ? 0 : rand(-6, 6);
+    this.maxShield = this.shieldHp = def.shield ? Math.round(this.maxHp * def.shield) : 0;
+    this.healCd = def.heal ? 2 : 0;
+    this.hexT = 0;
     this.slowT = 0; this.slowF = 0;
     this.stunT = 0;
     this.vuln = 0; this.vulnT = 0;
@@ -951,12 +1227,17 @@ class Enemy {
       if (this.dotAcc >= 1) floatDmg(this, this.dotAcc, this.poison ? '#b5f07a' : '#ffb067');
       this.dotAcc = 0; this.dotShow = 0.5;
     }
+    if (this.hexT > 0) this.hexT -= dt;
     if (this.stunT > 0) {
       this.stunT -= dt;
       if (this.stunT <= 0) this.frozen = false;
       return;
     }
-    const sp = this.speed * (1 - this.slowF);
+    if (this.def.heal && this.hexT <= 0) {
+      this.healCd -= dt;
+      if (this.healCd <= 0) this.healCd = healPulse(this) ? 3 : 0.5;
+    }
+    const sp = this.speed * (1 - this.slowF) * (this.hexT > 0 ? 0.5 : 1);
     this.d += sp * dt;
     this.anim += dt * sp * 0.15;
     if (this.d >= this.path.len) { leak(this); return; }
@@ -987,9 +1268,18 @@ function makeWave(n) {
     if (n >= 20) add('tank', Math.round(n / 5 * m), 1.8, 5);
   } else {
     add('grunt', Math.round((6 + Math.floor(n * 1.5)) * m), Math.max(0.35, 0.9 - n * 0.02));
-    if (n >= 3) add('runner', Math.round((3 + n) * m), 0.45, 4);
-    if (n >= 5) add('tank', Math.round(Math.floor((n - 3) / 2) * m), 2.2, 6);
+    if (n >= WAVE_FROM.runner) add('runner', Math.round((3 + n) * m), 0.45, 4);
+    if (n >= WAVE_FROM.tank) add('tank', Math.round(Math.floor((n - 3) / 2) * m), 2.2, 6);
   }
+  // Newer foes join from a set wave on the maps that list them
+  const foes = MAP.def.foes || [];
+  const foe = (type, count, gap, start) => {
+    if (foes.includes(type) && n >= WAVE_FROM[type]) add(type, Math.max(1, Math.round(count * m)), gap, start);
+  };
+  foe('slime', 1 + n / 4, 1.2, 2);
+  foe('shield', 1 + (n - 5) / 3, 1.6, 3);
+  foe('shaman', 1 + (n - 7) / 7, 2.8, 5);
+  foe('golem', 1 + (n - 10) / 9, 5, 8);
   if (extra > 0) {
     add('runner', Math.round(extra * 2 * MAP.def.countMul), 0.12, 1); // a rushing swarm
     if (n % 5 === 0 && n % 10 !== 0) add('boss', 1 + Math.floor(extra / 15), 3, 2);
@@ -1006,7 +1296,10 @@ function makeWave(n) {
 function waveSummary(n) {
   const counts = {};
   for (const s of makeWave(n)) counts[s.type] = (counts[s.type] || 0) + 1;
-  return Object.entries(counts).map(([t, c]) => `${c} ${ENEMY_TYPES[t].name}${c > 1 ? 's' : ''}`).join(', ');
+  return Object.entries(counts).map(([t, c]) => {
+    const s = enemyCount(t, c), desc = enemyDesc(t);
+    return desc ? `<span class="foe" title="${desc}">${s}</span>` : s;
+  }).join(', ');
 }
 
 // ============================================================
@@ -1027,6 +1320,8 @@ function newGame() {
     shake: 0, banner: null, damageFlash: 0,
     dmgByType: {}, mineGold: 0,
     zones: [], bounty: 0, lastWaveAt: 0,
+    spawned: [], // enemies born mid-frame (slime splits), added after the frame's loops
+    seen: new Set(), notice: null,
   };
 }
 
@@ -1037,18 +1332,25 @@ function startWave() {
   if (state.spawnQueue.length || state.wave >= state.maxWaves) return;
   const early = state.enemies.length > 0;
   state.wave++;
-  for (const s of makeWave(state.wave)) {
+  const list = makeWave(state.wave);
+  for (const s of list) {
     state.spawnQueue.push({ type: s.type, t: state.time + 0.5 + s.t, wave: state.wave, path: s.path });
+  }
+  // Introduce each newer kind of foe the first time it shows up on this run
+  const fresh = [...new Set(list.map(s => s.type))].filter(t => ENEMY_TYPES[t].desc && !state.seen.has(t));
+  if (fresh.length) {
+    fresh.forEach(t => state.seen.add(t));
+    state.notice = { lines: fresh.map(t => T('fx.newFoe', { name: enemyName(t), desc: enemyDesc(t) })), life: 6, max: 6 };
   }
   if (early && !state.endless) {
     const bonus = 5 + state.wave * 2;
     addGold(bonus);
-    floatText(W / 2, 70 * FS, `Early call +${bonus}`, '#ffd54f', 16);
+    floatText(W / 2, 70 * FS, T('fx.early', { n: bonus }), '#ffd54f', 16);
   }
   payMines();
   state.lastWaveAt = state.time;
   const boss = state.wave % 10 === 0 || (state.endless && state.wave % 5 === 0);
-  state.banner = { text: `${state.endless ? 'Endless wave' : 'Wave'} ${state.wave}${boss ? ' — BOSS' : ''}`, life: 2, max: 2 };
+  state.banner = { text: T(state.endless ? 'fx.endless' : 'fx.wave', { n: state.wave }) + (boss ? T('fx.boss') : ''), life: 2, max: 2 };
   state.autoTimer = 0;
   Sound.play('wave');
 }
@@ -1074,7 +1376,7 @@ function checkWaveClear(dt) {
     state.clearedWave = state.wave;
     const bonus = 20 + state.wave * 3;
     addGold(bonus);
-    state.banner = { text: `Wave ${state.wave} cleared!  +${bonus} gold`, life: 2, max: 2 };
+    state.banner = { text: T('fx.cleared', { n: state.wave, g: bonus }), life: 2, max: 2 };
     if (state.wave >= state.maxWaves) { victory(); return; }
     if (state.autoWave) state.autoTimer = 2.5;
   }
@@ -1102,20 +1404,83 @@ function leak(e) {
 function damage(e, amount, src, kind = 'hit', color) {
   if (e.dead || e.leaked || amount <= 0) return 0;
   const armor = e.armorNow;
+  const overTime = kind === 'dot' || kind === 'truedot';
   let eff = kind === 'pierce' || kind === 'truedot' ? amount
     : kind === 'dot' ? amount * Math.max(0.4, 1 - armor * 0.05)
     : Math.max(amount - armor, amount * 0.25);
   if (e.vulnT > 0) eff *= 1 + e.vuln;
-  const dealt = Math.min(eff, e.hp);
-  e.hp -= eff;
+  if (e.hexT > 0) eff *= 1.25;
+  const shown = eff;
+  let dealt = 0;
+  if (e.shieldHp > 0) {
+    // The shield takes the hit first; poison and fire only do 30% to it
+    const k = overTime ? 0.3 : 1;
+    const absorbed = Math.min(e.shieldHp, eff * k);
+    e.shieldHp -= absorbed;
+    dealt += absorbed;
+    eff -= absorbed / k;
+    if (e.shieldHp <= 0) breakShield(e);
+  }
+  if (eff > 0) {
+    dealt += Math.min(eff, e.hp);
+    e.hp -= eff;
+  }
   if (src) {
     src.dmgDealt += dealt;
     state.dmgByType[src.type] = (state.dmgByType[src.type] || 0) + dealt;
   }
-  if (kind === 'dot' || kind === 'truedot') e.dotAcc += eff;
-  else { e.flash = 0.07; floatDmg(e, eff, color); }
+  if (overTime) e.dotAcc += dealt;
+  else { e.flash = 0.07; floatDmg(e, shown, color); }
   if (e.hp <= 0) killEnemy(e, src);
-  return eff;
+  return dealt;
+}
+
+function breakShield(e) {
+  e.shieldHp = 0;
+  burst(e.x, e.y, '#90caf9', 12, 150, 0.45, 3);
+  burst(e.x, e.y, '#ffffff', 5, 110, 0.3, 2);
+  state.effects.push({ kind: 'ring', x: e.x, y: e.y, r0: 6, r1: 34, color: '120,180,255', life: 0.3, max: 0.3 });
+  Sound.play('shieldbreak');
+}
+
+// Shaman: heals every hurt enemy nearby. Returns true if anyone was healed.
+// An enemy can only be healed once every 3 s, so a crowd of shamans doesn't stack up,
+// and one heal is capped by the shaman's own health so bosses don't regain huge amounts.
+function healPulse(s) {
+  const r = 80;
+  let any = false;
+  for (const o of state.enemies) {
+    if (o.dead || o.leaked || o.hp >= o.maxHp || dist2(o, s) > r * r) continue;
+    if (state.time - (o.healedAt ?? -9) < 3) continue;
+    o.healedAt = state.time;
+    o.hp = Math.min(o.maxHp, o.hp + Math.min(o.maxHp * s.def.heal, s.maxHp * 0.6));
+    any = true;
+    spawnParticle({ x: o.x + rand(-5, 5), y: o.y - o.r, vx: 0, vy: -40, life: 0.6, size: 3, color: '#69f0ae' });
+  }
+  if (any) {
+    state.effects.push({ kind: 'ring', x: s.x, y: s.y, r0: 6, r1: r, color: '105,240,174', life: 0.5, max: 0.5 });
+    Sound.play('heal');
+  }
+  return any;
+}
+
+function hexEnemy(e, dur) {
+  if (e.type === 'boss' || e.def.ccImmune) return;
+  if (e.hexT <= 0) {
+    burst(e.x, e.y, '#b388ff', 10, 90, 0.4, 3);
+    floatText(e.x, e.y - e.r - 16, T('fx.ribbit'), '#a5d6a7', 11);
+    Sound.play('ribbit');
+  }
+  e.hexT = Math.max(e.hexT, dur);
+}
+
+// Each knock an enemy takes weakens the next one (down to 20%), so nothing can be pinned forever
+function knockBack(e, px) {
+  if (e.type === 'boss') px *= 0.25;
+  else if (e.def.ccImmune) px *= 0.35;
+  px *= Math.max(0.2, Math.pow(0.85, e.knocks || 0));
+  e.knocks = (e.knocks || 0) + 1;
+  e.d = Math.max(0, e.d - px);
 }
 
 function killEnemy(e, src) {
@@ -1125,9 +1490,22 @@ function killEnemy(e, src) {
   addGold(reward);
   if (src) src.kills++;
   const big = e.type === 'boss';
-  burst(e.x, e.y, e.def.color, big ? 45 : 12, big ? 220 : 140, 0.6, big ? 5 : 3.5);
+  burst(e.x, e.y, e.def.color, big ? 45 : e.type === 'golem' ? 26 : 12, big ? 220 : 140, 0.6, big ? 5 : 3.5);
   burst(e.x, e.y, '#ffffff', big ? 15 : 4, 90, 0.3, 2);
   floatText(e.x, e.y - e.r - 14, `+${reward}`, '#ffd54f');
+  if (e.def.split) {
+    // Slime: smaller slimes pop out where it died and carry on down the road
+    const n = e.wave >= 25 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const m = new Enemy(e.def.split, e.wave, e.pathIndex);
+      const o = i - (n - 1) / 2;
+      m.d = Math.max(0, e.d + o * 12);
+      m.lateral = o * 7;
+      m.x = e.x + o * 6; m.y = e.y; m.dir = e.dir;
+      state.spawned.push(m);
+    }
+    Sound.play('split');
+  }
   if (e.poison && e.poison.spread) {
     const p = e.poison, r = p.spread;
     for (const o of state.enemies) {
@@ -1144,11 +1522,13 @@ function killEnemy(e, src) {
 }
 
 function applySlow(e, f, dur) {
+  if (e.def.ccImmune) return;
   if (e.type === 'boss') { f *= 0.5; dur *= 0.6; }
   e.slowF = Math.max(e.slowF, f);
   e.slowT = Math.max(e.slowT, dur);
 }
 function applyStun(e, dur, freeze = false) {
+  if (e.def.ccImmune) return;
   e.stunT = Math.max(e.stunT, e.type === 'boss' ? dur * 0.4 : dur);
   if (freeze) e.frozen = true;
 }
@@ -1220,7 +1600,16 @@ function findTargets(t, n) {
   return list.slice(0, n).map(o => o.e);
 }
 
-const AIMING = new Set(['arrow', 'cannon', 'sniper', 'rocket', 'flame', 'laser']);
+// Every live enemy touching a circle
+function enemiesNear(x, y, r) {
+  const list = [];
+  for (const e of state.enemies) {
+    if (!e.dead && !e.leaked && (e.x - x) ** 2 + (e.y - y) ** 2 <= (r + e.r) ** 2) list.push(e);
+  }
+  return list;
+}
+
+const AIMING = new Set(['arrow', 'cannon', 'sniper', 'rocket', 'flame', 'laser', 'blade']);
 
 function updateTower(t, dt) {
   t.cd = Math.max(0, t.cd - dt);
@@ -1237,6 +1626,9 @@ function updateTower(t, dt) {
   if (!t.attacks) return;
   if (t.type === 'flame') return updateFlame(t, dt);
   if (t.type === 'laser') return updateLaser(t, dt);
+  if (t.type === 'spikes') return updateTrap(t);
+  if (t.type === 'quake') return updateQuake(t);
+  if (t.orbit) updateOrbit(t, dt);
   if (t.type === 'frost' && t.aura) {
     const r2 = t.range * t.range;
     for (const e of state.enemies) if (!e.dead && dist2(e, t) <= r2) applySlow(e, t.slow, 0.3);
@@ -1290,6 +1682,25 @@ function fire(t, target) {
     case 'sniper':
       sniperShot(t, target, mx, my);
       break;
+    case 'blade': {
+      const n = t.blades || 1, a0 = Math.atan2(target.y - t.y, target.x - t.x);
+      for (let i = 0; i < n; i++) {
+        state.projectiles.push({ kind: 'blade', x: t.x, y: t.y - 6, ox: t.x, oy: t.y - 6, angle: a0 + (i - (n - 1) / 2) * 0.32,
+          spin: 0, speed: t.def.projSpeed, dmg: t.dmg, src: t, travel: 0, reach: t.range * 1.05, back: false,
+          hit: new Set(), pierce: !!t.pierce });
+      }
+      Sound.play('blade');
+      break;
+    }
+    case 'arcane': {
+      const targets = t.bolts > 1 ? findTargets(t, t.bolts) : [target];
+      for (const e of targets) {
+        state.projectiles.push({ ...base, target: e, tx: e.x, ty: e.y, kind: 'arcane', x: t.x, y: t.y - 24, speed: t.def.projSpeed,
+          pct: t.pct, hex: t.hex || 0, hexDur: t.hexDur || 0, color: t.spec === 'a' ? '#ff4081' : t.spec === 'c' ? '#76ff03' : '#8c9eff' });
+      }
+      Sound.play('arcane');
+      break;
+    }
     case 'rocket': {
       const targets = findTargets(t, t.missiles);
       for (let i = 0; i < t.missiles; i++) {
@@ -1326,7 +1737,7 @@ function sniperShot(t, target, mx, my) {
       t.dmgDealt += left;
       state.dmgByType.sniper = (state.dmgByType.sniper || 0) + left;
       target.hp = 0;
-      floatText(target.x, target.y - target.r - 20, 'EXECUTE', '#ff5252', 12);
+      floatText(target.x, target.y - target.r - 20, T('fx.execute'), '#ff5252', 12);
       killEnemy(target, t);
     }
     if (t.shrapnel) explode(tx, ty, t.shrapnel, t.dmg * 0.5, t, 0.6);
@@ -1427,6 +1838,80 @@ function updateLaser(t, dt) {
   Sound.play('laser');
 }
 
+// Spike Trap: stabs everything on it whenever an enemy is there
+function updateTrap(t) {
+  const near = enemiesNear(t.x, t.y, t.range);
+  if (t.tar) for (const e of near) applySlow(e, t.tar, 0.4);
+  if (t.cd > 0 || !near.length) return;
+  t.cd = 1 / t.rate;
+  t.recoil = 1;
+  t.stabs = (t.stabs || 0) + 1;
+  for (const e of near) damage(e, t.dmg, t);
+  burst(t.x, t.y, '#cfd8dc', 5, 70, 0.25, 2);
+  if (t.blast && t.stabs % t.blastEvery === 0) explode(t.x, t.y, t.blast, t.dmg * 3, t, 1.2);
+  Sound.play('stab');
+}
+
+// Earthshaker: hits everything in range and shoves it back along the road
+function updateQuake(t) {
+  if (t.cd > 0) return;
+  const near = enemiesNear(t.x, t.y, t.range);
+  if (!near.length) return;
+  t.cd = 1 / t.rate;
+  t.recoil = 1;
+  for (const e of near) {
+    damage(e, t.dmg, t);
+    if (e.dead) continue;
+    knockBack(e, t.knock);
+    if (t.stun && Math.random() < t.stun) applyStun(e, t.stunDur);
+  }
+  state.effects.push({ kind: 'ring', x: t.x, y: t.y + 4, r0: 10, r1: t.range, color: t.stun ? '255,213,79' : '190,150,110', life: 0.45, max: 0.45 });
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, TAU), d = rand(12, t.range * 0.85);
+    spawnParticle({ x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d, vx: Math.cos(a) * 30, vy: rand(-40, -15),
+      life: rand(0.4, 0.7), size: rand(3, 6), color: 'rgba(150,120,90,0.55)', grow: true });
+  }
+  state.shake = Math.max(state.shake, 2.5);
+  Sound.play('quake');
+}
+
+// Whirlwind: blades circling the tower cut each enemy at most every 0.3 s
+const ORBIT_R = 34;
+function updateOrbit(t, dt) {
+  t.spinA = (t.spinA || 0) + dt * 3.2;
+  for (let i = 0; i < t.orbit; i++) {
+    const a = t.spinA + i * TAU / t.orbit;
+    const bx = t.x + Math.cos(a) * ORBIT_R, by = t.y - 4 + Math.sin(a) * ORBIT_R;
+    for (const e of enemiesNear(bx, by, 8)) {
+      e.cuts = e.cuts || new Map();
+      if (state.time - (e.cuts.get(t) ?? -1) < 0.3) continue;
+      e.cuts.set(t, state.time);
+      damage(e, t.dmg * 0.6, t, t.pierce ? 'pierce' : 'hit');
+    }
+  }
+}
+
+// A thrown blade flies out to full range, then comes home; it can hit each enemy once per leg
+function updateBlade(p, dt) {
+  p.spin += dt * 18;
+  const step = p.speed * dt;
+  if (!p.back) {
+    p.x += Math.cos(p.angle) * step; p.y += Math.sin(p.angle) * step;
+    p.travel += step;
+    if (p.travel >= p.reach) { p.back = true; p.hit.clear(); }
+  } else {
+    const dx = p.ox - p.x, dy = p.oy - p.y, d = Math.hypot(dx, dy);
+    if (d <= step * 1.15) { p.done = true; return; }
+    p.x += dx / d * step * 1.15; p.y += dy / d * step * 1.15;
+  }
+  for (const e of enemiesNear(p.x, p.y, 9)) {
+    if (p.hit.has(e)) continue;
+    p.hit.add(e);
+    damage(e, p.dmg, p.src, p.pierce ? 'pierce' : 'hit');
+    burst(e.x, e.y, '#e0f2f1', 3, 90, 0.2, 2);
+  }
+}
+
 function explode(x, y, radius, dmg, src, scale = 1, onHit = null) {
   for (const e of state.enemies) {
     if (e.dead || e.leaked) continue;
@@ -1456,7 +1941,7 @@ function impact(p) {
       if (p.target && !p.target.dead) {
         if (p.ignite) applyBurn(p.target, p.dmg * p.ignite, 3, p.src);
         damage(p.target, p.dmg, p.src, 'hit', p.crit ? '#ffd54f' : undefined);
-        if (p.crit) { floatText(p.x, p.y - 22, 'CRIT!', '#ffd54f', 12); Sound.play('crit'); }
+        if (p.crit) { floatText(p.x, p.y - 22, T('fx.crit'), '#ffd54f', 12); Sound.play('crit'); }
       }
       burst(p.x, p.y, p.ignite ? '#ff9a3c' : '#ffe9a8', 3, 80, 0.2, 2);
       break;
@@ -1504,6 +1989,17 @@ function impact(p) {
       burst(p.x, p.y, col, 10, 90, 0.45, 3);
       break;
     }
+    case 'arcane': {
+      const e = p.target;
+      if (e && !e.dead && !e.leaked) {
+        if (p.hex && Math.random() < p.hex) hexEnemy(e, p.hexDur);
+        // Bosses only take a fifth of the max-health part
+        damage(e, p.dmg + e.maxHp * p.pct * (e.type === 'boss' ? 0.2 : 1), p.src, 'pierce', '#b388ff');
+      }
+      burst(p.x, p.y, p.color, 8, 100, 0.35, 2.5);
+      state.effects.push({ kind: 'ring', x: p.x, y: p.y, r0: 3, r1: 18, color: hexRGB(p.color), life: 0.25, max: 0.25 });
+      break;
+    }
   }
 }
 
@@ -1511,6 +2007,7 @@ function updateProjectiles(dt) {
   // Note: impacts can push new projectiles (bomblets); the loop picks them up this frame.
   for (const p of state.projectiles) {
     if (p.done) continue;
+    if (p.kind === 'blade') { updateBlade(p, dt); continue; }
     if (p.target && !p.target.dead && !p.target.leaked) { p.tx = p.target.x; p.ty = p.target.y; }
     const dx = p.tx - p.x, dy = p.ty - p.y;
     const dist = Math.hypot(dx, dy);
@@ -1539,6 +2036,9 @@ function updateProjectiles(dt) {
     }
     if (p.kind === 'frost' && Math.random() < 0.5) {
       spawnParticle({ x: p.x, y: p.y, vx: rand(-15, 15), vy: rand(-15, 15), life: 0.3, size: 2, color: '#bfefff' });
+    }
+    if (p.kind === 'arcane' && Math.random() < 0.7) {
+      spawnParticle({ x: p.x, y: p.y, vx: rand(-12, 12), vy: rand(-12, 12), life: 0.35, size: 2.5, color: p.color });
     }
   }
   state.projectiles = state.projectiles.filter(p => !p.done);
@@ -1584,6 +2084,7 @@ function updateFx(dt) {
   for (const t of state.texts) { t.y -= 28 * dt; t.life -= dt; }
   state.texts = state.texts.filter(t => t.life > 0);
   if (state.banner) { state.banner.life -= dt; if (state.banner.life <= 0) state.banner = null; }
+  if (state.notice) { state.notice.life -= dt; if (state.notice.life <= 0) state.notice = null; }
   state.shake = Math.max(0, state.shake - dt * 25);
   state.damageFlash = Math.max(0, state.damageFlash - dt);
 }
@@ -1604,6 +2105,7 @@ function update(dt) {
   updateZones(dt);
   updateFx(dt);
   state.enemies = state.enemies.filter(e => !e.dead && !e.leaked);
+  if (state.spawned.length) { state.enemies.push(...state.spawned); state.spawned.length = 0; }
   checkWaveClear(dt);
 }
 
@@ -1926,9 +2428,171 @@ const TURRETS = {
       g.fillStyle = '#222'; circle(g, -1.1, top - 2.4, 0.8); g.fill(); circle(g, 1.1, top - 2.4, 0.8); g.fill();
     }
   },
+
+  blade(g, t, lvl, spec, rec, rt) {
+    g.fillStyle = '#37474f'; circle(g, 0, 0, 10); g.fill();
+    g.rotate(t.angle);
+    g.fillStyle = lvl >= 3 ? '#78909c' : lvl >= 1 ? '#607d8b' : '#546e7a';
+    roundRect(g, -7 - rec, -4.5, 19, 9, 3); g.fill();
+    if (lvl >= 2) { g.fillStyle = '#c98f4a'; g.fillRect(-3 - rec, -4.5, 2, 9); }
+    // the loaded blade disappears for a moment after each throw
+    if ((t.recoil || 0) < 0.4) {
+      const edge = spec === 'b' ? '#ef9a9a' : '#e0f2f1';
+      const offs = spec === 'a' ? [-5, 5] : [0];
+      for (const oy of offs) {
+        g.save(); g.translate(14 - rec, oy); g.rotate(rt * 2);
+        bladeShape(g, 6.5 + lvl * 0.3, edge); g.restore();
+      }
+    }
+    g.fillStyle = '#263238'; circle(g, 0, 0, 5); g.fill();
+    g.fillStyle = spec === 'c' ? '#80cbc4' : '#4db6ac'; circle(g, 0, 0, 2.5); g.fill();
+  },
+
+  quake(g, t, lvl, spec, rec, rt) {
+    // The stone rises back up between slams
+    const lift = t.cd !== undefined && t.rate ? Math.max(0, Math.min(1, 1 - t.cd * t.rate)) : 1;
+    const rune = spec === 'a' ? '#ffd54f' : spec === 'b' ? '#4fc3f7' : spec === 'c' ? '#ff7043' : '#bcaaa4';
+    g.fillStyle = '#3e342e'; roundRect(g, -11, 1, 22, 8, 3); g.fill();
+    if (spec === 'c') {
+      g.strokeStyle = 'rgba(255,112,67,0.85)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(-9, 5); g.lineTo(-4, 3); g.lineTo(-1, 7); g.moveTo(3, 3); g.lineTo(7, 6); g.stroke();
+    }
+    const post = lvl >= 2 ? '#6d737d' : '#5b3b22';
+    g.fillStyle = post; g.fillRect(-12, -20, 3, 23); g.fillRect(9, -20, 3, 23);
+    g.fillStyle = lvl >= 3 ? '#ffd54f' : post; g.fillRect(-13, -22, 26, 3);
+    const hy = -2 - lift * 9;
+    g.strokeStyle = '#2b2018'; g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(-3, -19); g.lineTo(-3, hy - 6); g.moveTo(3, -19); g.lineTo(3, hy - 6); g.stroke();
+    const hw = 8 + lvl * 0.5;
+    g.fillStyle = '#8d8579'; roundRect(g, -hw, hy - 6, hw * 2, 11, 2); g.fill();
+    g.fillStyle = '#a89f92'; g.fillRect(-hw, hy - 6, hw * 2, 3);
+    g.fillStyle = hexA(rune, 0.35 + 0.65 * lift); circle(g, 0, hy, 2.4 + lvl * 0.3); g.fill();
+    if (spec === 'b') {
+      for (let i = 0; i < 3; i++) {
+        const a = rt * 2.5 + i * TAU / 3;
+        g.fillStyle = '#8d8579'; circle(g, Math.cos(a) * 15, -8 + Math.sin(a) * 5, 2.2); g.fill();
+      }
+    }
+    if (spec === 'a' && lift > 0.9) {
+      g.strokeStyle = 'rgba(255,235,120,0.9)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(-hw - 2, hy - 2); g.lineTo(-hw - 5, hy + 1); g.lineTo(-hw - 3, hy + 3); g.stroke();
+    }
+  },
+
+  arcane(g, t, lvl, spec, rec, rt) {
+    const col = spec === 'a' ? '#ff4081' : spec === 'b' ? '#40c4ff' : spec === 'c' ? '#76ff03' : '#7c8cff';
+    g.fillStyle = '#2c2f4a'; poly(g, [[-8, 7], [-5, -6], [5, -6], [8, 7]]); g.fill();
+    g.fillStyle = lvl >= 2 ? '#ffd54f' : '#5c6080'; g.fillRect(-6.5, -7.5, 13, 2.5);
+    const r = t.recoil || 0;
+    const oy = -14 + Math.sin(rt * 2.5 + t.x) * 1.5 - r * 2;
+    g.save(); g.translate(0, oy); g.rotate(rt * 1.2);
+    g.strokeStyle = hexA(col, 0.65); g.lineWidth = 1.2; g.setLineDash([3, 3]);
+    circle(g, 0, 0, 10 + lvl * 0.6); g.stroke();
+    g.setLineDash([]);
+    g.restore();
+    g.fillStyle = hexA(col, 0.22 + 0.35 * r); circle(g, 0, oy, 9 + lvl * 0.5); g.fill();
+    g.fillStyle = col; circle(g, 0, oy, 5.5 + lvl * 0.35); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.8)'; circle(g, -1.8, oy - 1.8, 1.8); g.fill();
+    if (spec === 'a') {
+      for (let i = 0; i < 4; i++) {
+        const a = -rt * 1.5 + i * TAU / 4;
+        g.fillStyle = '#ff80ab';
+        poly(g, [[Math.cos(a) * 9, oy + Math.sin(a) * 9], [Math.cos(a + 0.25) * 14, oy + Math.sin(a + 0.25) * 14], [Math.cos(a - 0.25) * 14, oy + Math.sin(a - 0.25) * 14]]);
+        g.fill();
+      }
+    }
+    if (spec === 'b') {
+      for (let i = 0; i < 3; i++) {
+        const a = rt * 3 + i * TAU / 3;
+        g.fillStyle = '#80d8ff'; circle(g, Math.cos(a) * 13, oy + Math.sin(a) * 5, 2.4); g.fill();
+      }
+    }
+    if (spec === 'c') {
+      for (let i = 0; i < 4; i++) {
+        const ph = (rt * 0.9 + i * 0.25) % 1;
+        g.fillStyle = `rgba(118,255,3,${0.6 * (1 - ph)})`; circle(g, Math.sin(i * 2.3 + rt) * 8, oy - ph * 14, 1.6); g.fill();
+      }
+    }
+  },
 };
 
+// A spinning throwing blade: four hooked points around a hollow hub
+function bladeShape(g, r, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = i * TAU / 4;
+    g.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+    g.lineTo(Math.cos(a + 0.35) * r, Math.sin(a + 0.35) * r);
+    g.lineTo(Math.cos(a + 1.1) * r * 0.45, Math.sin(a + 1.1) * r * 0.45);
+  }
+  g.closePath(); g.fill();
+  g.fillStyle = color; circle(g, 0, 0, r * 0.45); g.fill();
+  g.fillStyle = '#263238'; circle(g, 0, 0, r * 0.2); g.fill();
+}
+
+// Level pips, or one gem per branch tier
+function drawRank(g, x, y, lvl, spec, tier) {
+  if (spec) {
+    for (let i = 0; i < tier; i++) {
+      const gx = x + (i - (tier - 1) / 2) * 9;
+      g.fillStyle = SPEC_COLOR[spec];
+      poly(g, [[gx, y - 4], [gx + 4, y], [gx, y + 4], [gx - 4, y]]); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1; g.stroke();
+    }
+  } else {
+    for (let i = 0; i < lvl; i++) {
+      g.fillStyle = '#ffd54f'; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
+      circle(g, x + (i - (lvl - 1) / 2) * 8, y, 2.6); g.fill(); g.stroke();
+    }
+  }
+}
+
+// Spike Trap: a flat plate set into the road
+function drawTrap(g, t, rt) {
+  const { x, y } = t;
+  const lvl = t.level || 0, spec = t.spec || null;
+  const tier = spec ? lvl - CHOICE_LEVEL : 0;
+  const up = t.id ? 0.3 + 0.7 * (t.recoil || 0) : 0.9; // shop icons show the spikes raised
+  if (spec === 'b') {
+    g.fillStyle = 'rgba(14,11,9,0.88)'; ellipse(g, x, y + 1, 22, 17); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.12)'; ellipse(g, x - 7, y - 6, 7, 2.5); g.fill();
+  }
+  if (spec) {
+    const p = 0.5 + 0.5 * Math.sin(rt * 3 + x * 0.05);
+    g.strokeStyle = hexA(SPEC_COLOR[spec], 0.35 + 0.1 * tier + 0.2 * p); g.lineWidth = 2;
+    roundRect(g, x - 18, y - 18, 36, 36, 7); g.stroke();
+  }
+  const P = 14 + Math.min(lvl, 4) * 0.5;
+  g.fillStyle = 'rgba(0,0,0,0.3)'; roundRect(g, x - P + 1, y - P + 2, P * 2, P * 2, 4); g.fill();
+  g.fillStyle = lvl >= 3 ? '#565e6a' : lvl >= 1 ? '#6d665e' : '#7a5a3a';
+  roundRect(g, x - P, y - P, P * 2, P * 2, 4); g.fill();
+  g.strokeStyle = lvl >= 3 ? '#ffd54f' : lvl >= 2 ? '#c98f4a' : 'rgba(0,0,0,0.45)'; g.lineWidth = 1.5; g.stroke();
+  const n = spec === 'a' ? 4 : 3, gap = (P * 2 - 9) / (n - 1);
+  const len = (spec === 'a' ? 8 : 6) * up;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (spec === 'c' && i === 1 && j === 1) continue; // the mine sits in the middle
+      const sx = x - P + 4.5 + i * gap, sy = y - P + 5.5 + j * gap;
+      g.fillStyle = '#16181b'; circle(g, sx, sy, 2.2); g.fill();
+      g.fillStyle = '#d8dde3';
+      poly(g, [[sx - 2, sy + 0.5], [sx + 2, sy + 0.5], [sx, sy - len]]); g.fill();
+      if (spec === 'a') { g.fillStyle = '#e53935'; poly(g, [[sx - 0.7, sy - len * 0.65], [sx + 0.7, sy - len * 0.65], [sx, sy - len]]); g.fill(); }
+    }
+  }
+  if (spec === 'c') {
+    g.fillStyle = '#222'; circle(g, x, y, 5.5); g.fill();
+    g.fillStyle = Math.sin(rt * 6 + x) > 0 ? '#ff5252' : '#8e1b1b'; circle(g, x, y, 3); g.fill();
+  }
+  drawRank(g, x, y + P - 1, lvl, spec, tier);
+  if (t.buffDmg > 0) {
+    g.fillStyle = '#69f0ae'; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
+    poly(g, [[x + P - 2, y - P - 4], [x + P + 2, y - P + 1], [x + P - 6, y - P + 1]]); g.fill(); g.stroke();
+  }
+}
+
 function drawTower(g, t, rt) {
+  if (TOWER_TYPES[t.type].onRoad) return drawTrap(g, t, rt);
   const { x, y } = t;
   const lvl = t.level || 0, spec = t.spec || null;
   const rec = (t.recoil || 0) * 4;
@@ -1972,20 +2636,7 @@ function drawTower(g, t, rt) {
   TURRETS[t.type](g, t, Math.min(lvl, 4), spec, rec, rt);
   g.restore();
 
-  if (spec) {
-    // one gem per branch tier
-    for (let i = 0; i < tier; i++) {
-      const gx = x + (i - (tier - 1) / 2) * 9;
-      g.fillStyle = SPEC_COLOR[spec];
-      poly(g, [[gx, y + 6], [gx + 4, y + 10], [gx, y + 14], [gx - 4, y + 10]]); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1; g.stroke();
-    }
-  } else {
-    for (let i = 0; i < lvl; i++) {
-      g.fillStyle = '#ffd54f'; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
-      circle(g, x + (i - (lvl - 1) / 2) * 8, y + 10, 2.6); g.fill(); g.stroke();
-    }
-  }
+  drawRank(g, x, y + 10, lvl, spec, tier);
   if (t.buffDmg > 0) {
     g.fillStyle = '#69f0ae'; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
     poly(g, [[x + 14, y - 22], [x + 18, y - 17], [x + 10, y - 17]]); g.fill(); g.stroke();
@@ -1995,8 +2646,8 @@ function drawTower(g, t, rt) {
 // ============================================================
 //  Rendering
 // ============================================================
-function drawEnemy(e, rt) {
-  const g = ctx, r = e.r;
+function drawEnemy(e, rt, g = ctx, bars = true) {
+  const r = e.r;
   const bob = e.stunT > 0 ? 0 : Math.abs(Math.sin(e.anim)) * 2;
   g.fillStyle = 'rgba(0,0,0,0.3)';
   ellipse(g, e.x, e.y + r * 0.75, r * 0.95, r * 0.4); g.fill();
@@ -2005,7 +2656,9 @@ function drawEnemy(e, rt) {
   g.translate(e.x, e.y - bob);
   const col = e.flash > 0 ? '#ffffff' : e.def.color;
   g.strokeStyle = e.vulnT > 0 ? '#ff6f9a' : 'rgba(0,0,0,0.4)'; g.lineWidth = 2;
-  switch (e.type) {
+  const frog = e.hexT > 0;
+  if (frog) drawFrog(g, r, e.flash > 0);
+  else switch (e.type) {
     case 'grunt':
       g.fillStyle = col; circle(g, 0, 0, r); g.fill(); g.stroke();
       break;
@@ -2039,15 +2692,73 @@ function drawEnemy(e, rt) {
       g.fill();
       break;
     }
+    case 'shield':
+      g.fillStyle = col; circle(g, 0, 0, r); g.fill(); g.stroke();
+      // steel helmet with a little crest
+      g.fillStyle = e.flash > 0 ? '#ffffff' : '#b0bec5';
+      g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.closePath(); g.fill();
+      g.fillStyle = '#e53935'; poly(g, [[-2, -r + 1], [0, -r - 6], [2, -r + 1]]); g.fill();
+      break;
+    case 'slime': case 'slimeling': {
+      const w = Math.sin(e.anim * 2) * 0.12;
+      g.fillStyle = e.flash > 0 ? '#ffffff' : hexA(e.def.color, 0.85);
+      ellipse(g, 0, r * 0.1, r * (1.05 + w), r * (0.9 - w)); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.4)'; ellipse(g, -r * 0.35, -r * 0.3, r * 0.3, r * 0.17); g.fill();
+      if (e.type === 'slime') { g.fillStyle = 'rgba(30,110,40,0.45)'; circle(g, r * 0.2, r * 0.3, r * 0.3); g.fill(); }
+      break;
+    }
+    case 'shaman': {
+      g.fillStyle = col; circle(g, 0, 0, r); g.fill(); g.stroke();
+      for (const [fx, c] of [[-4, '#ffd54f'], [0, '#4dd0e1'], [4, '#ff7043']]) {
+        g.fillStyle = c; poly(g, [[fx - 2, -r + 2], [fx, -r - 7], [fx + 2, -r + 2]]); g.fill();
+      }
+      // staff with an orb that brightens as the next heal gets close
+      g.save(); g.rotate(e.dir);
+      g.strokeStyle = '#6d4c2f'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(-r * 0.4, r * 1.05); g.lineTo(r * 0.95, r * 0.75); g.stroke();
+      const glow = 1 - Math.min(1, e.healCd / 3);
+      g.fillStyle = `rgba(105,240,174,${0.25 + 0.5 * glow})`; circle(g, r * 1.05, r * 0.72, 3.5 + glow * 3); g.fill();
+      g.fillStyle = '#b9f6ca'; circle(g, r * 1.05, r * 0.72, 2.2); g.fill();
+      g.restore();
+      break;
+    }
+    case 'golem': {
+      g.save(); g.rotate(e.dir);
+      g.fillStyle = col;
+      poly(g, [[-r, -r * 0.6], [-r * 0.5, -r], [r * 0.4, -r * 0.95], [r, -r * 0.4], [r * 0.95, r * 0.5], [r * 0.4, r], [-r * 0.5, r * 0.95], [-r, r * 0.5]]);
+      g.fill(); g.stroke();
+      g.fillStyle = e.flash > 0 ? '#ffffff' : '#6d5f50';
+      circle(g, -r * 0.1, -r * 0.95, r * 0.36); g.fill(); circle(g, -r * 0.1, r * 0.95, r * 0.36); g.fill();
+      g.strokeStyle = `rgba(255,140,40,${0.6 + 0.3 * Math.sin(rt * 4 + e.anim)})`; g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(-r * 0.6, -r * 0.2); g.lineTo(-r * 0.1, 0); g.lineTo(-r * 0.4, r * 0.45);
+      g.moveTo(r * 0.05, -r * 0.55); g.lineTo(r * 0.3, -r * 0.1);
+      g.stroke();
+      g.fillStyle = '#ffb74d'; circle(g, r * 0.6, -r * 0.25, 2.6); g.fill(); circle(g, r * 0.6, r * 0.25, 2.6); g.fill();
+      g.restore();
+      break;
+    }
   }
 
   // Eyes look where the enemy is heading
-  const ex = Math.cos(e.dir), ey = Math.sin(e.dir);
-  const eyeR = Math.max(2.2, r * 0.26), sep = r * 0.38;
-  for (const s of [-1, 1]) {
-    const px = ex * r * 0.35 - ey * sep * s, py = ey * r * 0.35 + ex * sep * s - r * 0.15;
-    g.fillStyle = '#fff'; circle(g, px, py, eyeR); g.fill();
-    g.fillStyle = '#111'; circle(g, px + ex * eyeR * 0.4, py + ey * eyeR * 0.4, eyeR * 0.55); g.fill();
+  if (!frog && e.type !== 'golem') {
+    const ex = Math.cos(e.dir), ey = Math.sin(e.dir);
+    const eyeR = Math.max(2.2, r * 0.26), sep = r * 0.38;
+    for (const s of [-1, 1]) {
+      const px = ex * r * 0.35 - ey * sep * s, py = ey * r * 0.35 + ex * sep * s - r * 0.15;
+      g.fillStyle = '#fff'; circle(g, px, py, eyeR); g.fill();
+      g.fillStyle = '#111'; circle(g, px + ex * eyeR * 0.4, py + ey * eyeR * 0.4, eyeR * 0.55); g.fill();
+    }
+  }
+  if (!frog && e.shieldHp > 0) {
+    // Shieldbearer: a big kite shield carried in front (drawn after the eyes so it stays readable)
+    g.save(); g.rotate(e.dir);
+    g.fillStyle = e.flash > 0 ? '#ffffff' : '#dfe6ea'; g.strokeStyle = '#37474f'; g.lineWidth = 1.6;
+    poly(g, [[r * 0.6, -r * 1.05], [r * 1.15, -r * 0.85], [r * 1.5, 0], [r * 1.15, r * 0.85], [r * 0.6, r * 1.05]]);
+    g.fill(); g.stroke();
+    g.fillStyle = '#1e88e5';
+    g.fillRect(r * 0.78, -r * 0.13, r * 0.55, r * 0.26); g.fillRect(r * 0.93, -r * 0.6, r * 0.22, r * 1.2);
+    g.restore();
   }
 
   if (e.slowF > 0) { g.fillStyle = 'rgba(140,220,255,0.35)'; circle(g, 0, 0, r + 2); g.fill(); }
@@ -2064,13 +2775,33 @@ function drawEnemy(e, rt) {
   }
   g.restore();
 
-  if (e.hp < e.maxHp) {
+  if (bars && (e.hp < e.maxHp || e.shieldHp > 0)) {
     const w = Math.max(20, r * 2), hx = e.x - w / 2, hy = e.y - r - 11 - bob - (e.type === 'boss' ? 8 : 0);
     g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(hx - 1, hy - 1, w + 2, 5);
     const f = Math.max(0, e.hp / e.maxHp);
     g.fillStyle = f > 0.5 ? '#6ee06e' : f > 0.25 ? '#f0c040' : '#ef5350';
     g.fillRect(hx, hy, w * f, 3);
+    if (e.shieldHp > 0) {
+      g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(hx - 1, hy - 5, w + 2, 4);
+      g.fillStyle = '#64b5f6'; g.fillRect(hx, hy - 4, w * e.shieldHp / e.maxShield, 2);
+    }
   }
+}
+
+// A hexed enemy is drawn as a frog
+function drawFrog(g, r, flash) {
+  const s = Math.max(0.75, r / 12);
+  g.fillStyle = flash ? '#ffffff' : '#66bb6a';
+  ellipse(g, 0, 2 * s, 9 * s, 7 * s); g.fill(); g.stroke();
+  g.fillStyle = '#43a047';
+  ellipse(g, -8 * s, 6 * s, 4 * s, 2.5 * s); g.fill(); ellipse(g, 8 * s, 6 * s, 4 * s, 2.5 * s); g.fill();
+  for (const sx of [-4, 4]) {
+    g.fillStyle = '#66bb6a'; circle(g, sx * s, -4 * s, 3.2 * s); g.fill();
+    g.fillStyle = '#ffffff'; circle(g, sx * s, -4.5 * s, 2.2 * s); g.fill();
+    g.fillStyle = '#111111'; circle(g, sx * s, -4.5 * s, 1.1 * s); g.fill();
+  }
+  g.strokeStyle = '#1b5e20'; g.lineWidth = 1;
+  g.beginPath(); g.arc(0, 1.5 * s, 4 * s, 0.25, Math.PI - 0.25); g.stroke();
 }
 
 function drawProjectile(p) {
@@ -2111,6 +2842,32 @@ function drawProjectile(p) {
       g.fillStyle = '#e53935'; poly(g, [[4, -2], [8, 0], [4, 2]]); g.fill();
       g.restore();
       break;
+    case 'blade':
+      g.save(); g.translate(p.x, p.y); g.rotate(p.spin);
+      g.fillStyle = 'rgba(224,242,241,0.18)'; circle(g, 0, 0, 11); g.fill();
+      bladeShape(g, 8, p.pierce ? '#ef9a9a' : '#e0f2f1');
+      g.restore();
+      break;
+    case 'arcane':
+      g.fillStyle = hexA(p.color, 0.3); circle(g, p.x, p.y, 8); g.fill();
+      g.fillStyle = p.color; circle(g, p.x, p.y, 4); g.fill();
+      g.fillStyle = '#ffffff'; circle(g, p.x, p.y, 1.8); g.fill();
+      break;
+  }
+}
+
+// Whirlwind blades circling their tower
+function drawOrbitBlades(rt) {
+  for (const t of state.towers) {
+    if (!t.orbit) continue;
+    for (let i = 0; i < t.orbit; i++) {
+      const a = (t.spinA || 0) + i * TAU / t.orbit;
+      ctx.save();
+      ctx.translate(t.x + Math.cos(a) * ORBIT_R, t.y - 4 + Math.sin(a) * ORBIT_R);
+      ctx.rotate(rt * 14);
+      bladeShape(ctx, 6.5, t.pierce ? '#ef9a9a' : '#b2dfdb');
+      ctx.restore();
+    }
   }
 }
 
@@ -2232,7 +2989,7 @@ function render(rt) {
   if (state.shake > 0) g.translate(rand(-1, 1) * state.shake, rand(-1, 1) * state.shake);
 
   g.drawImage(MAP.bg, 0, 0, W, H);
-  if (state.build) g.drawImage(MAP.grid, 0, 0, W, H);
+  if (state.build) g.drawImage(TOWER_TYPES[state.build].onRoad ? MAP.roadGrid : MAP.grid, 0, 0, W, H);
   for (const p of MAP.portals) drawPortal(g, p, rt);
   for (const z of state.zones) {
     const a = Math.min(1, z.t / 0.5) * (0.85 + 0.15 * Math.sin(rt * 6 + z.x));
@@ -2256,6 +3013,7 @@ function render(rt) {
   for (const t of state.towers) drawTower(g, t, rt);
   const sorted = state.enemies.slice().sort((a, b) => a.y - b.y);
   for (const e of sorted) drawEnemy(e, rt);
+  drawOrbitBlades(rt);
   for (const c of MAP.castles) drawCastle(g, c, rt);
   drawLaserBeams();
   for (const p of state.projectiles) drawProjectile(p);
@@ -2296,7 +3054,9 @@ function render(rt) {
   g.globalAlpha = 1;
   g.restore();
 
-  // Screen-space overlays (not shaken)
+  // Screen-space overlays (not shaken). restore() dropped the text alignment, so set it again.
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
   if (state.damageFlash > 0) {
     const grad = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.85);
     grad.addColorStop(0, 'rgba(255,0,0,0)');
@@ -2318,20 +3078,38 @@ function render(rt) {
     g.globalAlpha = 1;
   }
 
+  if (state.notice) {
+    const n = state.notice;
+    g.globalAlpha = Math.max(0, Math.min(1, n.life / 0.6, (n.max - n.life) / 0.3));
+    g.font = `600 ${15 * FS}px system-ui, sans-serif`;
+    n.lines.forEach((line, i) => {
+      const y = (152 + i * 30) * FS, w = g.measureText(line).width + 28 * FS;
+      g.fillStyle = 'rgba(28,12,10,0.8)';
+      roundRect(g, W / 2 - w / 2, y - 13 * FS, w, 26 * FS, 13 * FS); g.fill();
+      g.strokeStyle = 'rgba(255,171,145,0.55)'; g.lineWidth = 1.5 * FS; g.stroke();
+      g.fillStyle = '#ffccbc';
+      g.fillText(line, W / 2, y + FS);
+    });
+    g.globalAlpha = 1;
+  }
+
   if (state.paused && state.running && !state.over && els.overlay.classList.contains('hidden')) {
     g.fillStyle = 'rgba(0,0,0,0.4)';
     g.fillRect(0, 0, W, H);
     g.font = `bold ${44 * FS}px system-ui, sans-serif`;
     g.fillStyle = '#fff';
-    g.fillText('Paused', W / 2, H / 2);
+    g.fillText(T('fx.paused'), W / 2, H / 2);
   }
 }
 
 // ============================================================
 //  Player actions
 // ============================================================
+// Traps go on road tiles; every other tower on open ground
 function canBuild(c, r) {
-  return inBounds(c, r) && !BLOCKED.has(tileKey(c, r)) && !state.towerAt.has(tileKey(c, r));
+  if (!inBounds(c, r) || state.towerAt.has(tileKey(c, r))) return false;
+  const onRoad = state.build && TOWER_TYPES[state.build].onRoad;
+  return onRoad ? MAP.pathTiles.has(tileKey(c, r)) : !BLOCKED.has(tileKey(c, r));
 }
 
 function chooseBuild(type) {
@@ -2346,7 +3124,7 @@ function tryBuild(c, r, keepBuilding) {
   const def = TOWER_TYPES[state.build];
   if (!canBuild(c, r)) { Sound.play('error'); return; }
   if (state.gold < def.cost) {
-    floatText(c * TILE + TILE / 2, r * TILE, 'Not enough gold', '#ef5350');
+    floatText(c * TILE + TILE / 2, r * TILE, T('fx.noGold'), '#ef5350');
     Sound.play('error');
     return;
   }
@@ -2400,7 +3178,7 @@ function sellSelected() {
 
 function cycleTarget() {
   const t = state && state.selected;
-  if (t && t.attacks) t.mode = (t.mode + 1) % TARGET_MODES.length;
+  if (t && t.aims) t.mode = (t.mode + 1) % TARGET_MODES.length;
 }
 
 function togglePause() {
@@ -2449,8 +3227,9 @@ canvas.addEventListener('click', e => {
 
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (!els.menu.hidden || !state) return;
   const k = e.key.toLowerCase();
+  if (!els.guide.hidden) { if (k === 'escape' || k === 'g') closeGuide(); return; }
+  if (!els.menu.hidden || !state) return;
   for (const [type, d] of Object.entries(TOWER_TYPES)) {
     if (k === d.key) { chooseBuild(type); return; }
   }
@@ -2464,6 +3243,7 @@ window.addEventListener('keydown', e => {
     case 'f': cycleSpeed(); break;
     case 'a': toggleAuto(); break;
     case 'm': toggleMute(); break;
+    case 'g': openGuide(); break;
   }
 });
 
@@ -2478,11 +3258,11 @@ document.addEventListener('click', e => {
 // ============================================================
 const $ = id => document.getElementById(id);
 const els = {
-  menu: $('menu'), app: $('app'), mapGrid: $('mapGrid'), menuProgress: $('menuProgress'), btnResetProgress: $('btnResetProgress'),
+  menu: $('menu'), app: $('app'), guide: $('guide'), mapGrid: $('mapGrid'), menuProgress: $('menuProgress'), btnResetProgress: $('btnResetProgress'),
   towerRoster: $('towerRoster'),
   mapName: $('mapName'), btnMenu: $('btnMenu'),
   gold: $('goldVal'), lives: $('livesVal'), wave: $('waveVal'),
-  btnWave: $('btnWave'), btnAuto: $('btnAuto'), btnSpeed: $('btnSpeed'), btnPause: $('btnPause'), btnMute: $('btnMute'), dmgTotal: $('dmgTotal'),
+  btnWave: $('btnWave'), btnAuto: $('btnAuto'), btnSpeed: $('btnSpeed'), btnPause: $('btnPause'), btnMute: $('btnMute'), btnGuide: $('btnGuide'), dmgTotal: $('dmgTotal'),
   shop: $('shop'), infoTitle: $('infoTitle'), infoSub: $('infoSub'), infoStats: $('infoStats'), infoActions: $('infoActions'),
   btnTarget: $('btnTarget'), btnUpgrade: $('btnUpgrade'), btnSell: $('btnSell'), nextWave: $('nextWave'),
   specChoice: $('specChoice'), btnSpecA: $('btnSpecA'), btnSpecB: $('btnSpecB'), btnSpecC: $('btnSpecC'), dmgMeter: $('dmgMeter'),
@@ -2506,7 +3286,9 @@ function towerIcon(type, size = 72, level = 0, spec = null) {
   const g = c.getContext('2d');
   const s = size / 40;
   g.setTransform(s, 0, 0, s, 0, 0);
-  drawTower(g, { type, x: 20, y: 25, angle: -Math.PI / 4, level, spec }, 0.3);
+  // Flat traps sit higher in the icon; the two tallest towers sit a little lower so their tops aren't cut off
+  const y = TOWER_TYPES[type].onRoad ? 20 : type === 'quake' || type === 'arcane' ? 28 : 25;
+  drawTower(g, { type, x: 20, y, angle: -Math.PI / 4, level, spec }, 0.3);
   return c;
 }
 
@@ -2517,11 +3299,11 @@ for (const [type, d] of Object.entries(TOWER_TYPES)) {
   b.append(towerIcon(type));
   const txt = document.createElement('span');
   txt.className = 'txt';
-  txt.innerHTML = `<span class="name">${d.name} <span class="key">[${d.key}]</span></span><span class="cost">${d.cost}</span>`;
+  txt.innerHTML = `<span class="name"></span><span class="row2"><span class="cost">${d.cost}</span><span class="key">${d.key.toUpperCase()}</span></span>`;
   b.append(txt);
   b.addEventListener('click', () => chooseBuild(type));
   els.shop.appendChild(b);
-  shopButtons[type] = { btn: b, cost: txt.querySelector('.cost') };
+  shopButtons[type] = { btn: b, cost: txt.querySelector('.cost'), name: txt.querySelector('.name') };
 }
 
 els.btnMenu.addEventListener('click', openPauseMenu);
@@ -2537,6 +3319,7 @@ els.dmgMeter.addEventListener('mousedown', e => {
   if (t) { selectTower(t); lastMeter = -Infinity; }
 });
 els.btnMute.addEventListener('click', () => { Sound.init(); toggleMute(); });
+els.btnGuide.addEventListener('click', () => openGuide());
 els.btnTarget.addEventListener('click', cycleTarget);
 els.btnUpgrade.addEventListener('click', () => upgradeSelected());
 els.btnSpecA.addEventListener('click', () => upgradeSelected('a'));
@@ -2544,67 +3327,88 @@ els.btnSpecB.addEventListener('click', () => upgradeSelected('b'));
 els.btnSpecC.addEventListener('click', () => upgradeSelected('c'));
 els.btnSell.addEventListener('click', sellSelected);
 els.btnResetProgress.addEventListener('click', () => {
-  if (confirm('Reset all progress? Maps and towers will be locked again.')) { Progress.reset(); renderMenu(); }
+  if (confirm(T('menu.confirmReset'))) { Progress.reset(); renderMenu(); }
 });
 
 function fmt(v, dec) { return dec ? v.toFixed(dec) : String(Math.round(v)); }
 
 const STAT_ROWS = [
-  // [key, label, decimals, suffix, multiplier]
-  ['dmg', 'Damage', 0, '', 1],
-  ['range', 'Range', 0, '', 1],
-  ['rate', 'Shots / sec', 2, '', 1],
-  ['splash', 'Blast radius', 0, '', 1],
-  ['slow', 'Slow', 0, '%', 100],
-  ['chain', 'Chain targets', 0, '', 1],
-  ['dot', 'Poison / sec', 0, '', 1],
-  ['burn', 'Burn / sec', 0, '', 1],
-  ['missiles', 'Missiles', 0, '', 1],
-  ['ramp', 'Max ramp', 0, '×', 1],
-  ['income', 'Gold / wave', 0, '', 1],
-  ['buff', 'Damage boost', 0, '%', 100],
-  ['rangeBuff', 'Range boost', 0, '%', 100],
-  ['rateBuff', 'Fire-rate boost', 0, '%', 100],
+  // [key, decimals, suffix, multiplier]; the label is T('stat.' + key)
+  ['dmg', 0, '', 1],
+  ['range', 0, '', 1],
+  ['rate', 2, '', 1],
+  ['splash', 0, '', 1],
+  ['slow', 0, '%', 100],
+  ['chain', 0, '', 1],
+  ['dot', 0, '', 1],
+  ['burn', 0, '', 1],
+  ['missiles', 0, '', 1],
+  ['ramp', 0, '×', 1],
+  ['income', 0, '', 1],
+  ['buff', 0, '%', 100],
+  ['rangeBuff', 0, '%', 100],
+  ['rateBuff', 0, '%', 100],
+  ['knock', 0, '', 1],
+  ['pct', 0, '%', 100],
   // branch abilities
-  ['multishot', 'Arrows per shot', 0, '', 1],
-  ['crit', 'Crit chance', 0, '%', 100],
-  ['critMul', 'Crit damage', 0, '×', 1],
-  ['ignite', 'Burn (of hit / sec)', 0, '%', 100],
-  ['bomblets', 'Bomblets', 0, '', 1],
-  ['stun', 'Stun chance', 0, '%', 100],
-  ['freeze', 'Freeze chance', 0, '%', 100],
-  ['vuln', 'Enemies take', 0, '% more', 100],
-  ['curse', 'Enemies take', 0, '% more', 100],
-  ['execute', 'Execute below', 0, '% HP', 100],
-  ['shrapnel', 'Shrapnel radius', 0, '', 1],
-  ['spread', 'Spread radius', 0, '', 1],
-  ['cloud', 'Cloud radius', 0, '', 1],
-  ['napalm', 'Napalm radius', 0, '', 1],
-  ['beams', 'Beams', 0, '', 1],
-  ['refract', 'Split beams', 0, '', 1],
-  ['interest', 'Interest', 0, '%', 100],
-  ['interestCap', 'Interest cap', 0, '', 1],
-  ['bounty', 'Kill bounty', 0, '%', 100],
+  ['multishot', 0, '', 1],
+  ['crit', 0, '%', 100],
+  ['critMul', 0, '×', 1],
+  ['ignite', 0, '%', 100],
+  ['bomblets', 0, '', 1],
+  ['stun', 0, '%', 100],
+  ['stunDur', 1, 'suf.sec', 1],
+  ['freeze', 0, '%', 100],
+  ['freezeDur', 1, 'suf.sec', 1],
+  ['vuln', 0, '+%', 100],
+  ['curse', 0, '+%', 100],
+  ['execute', 0, 'suf.hp', 100],
+  ['shrapnel', 0, '', 1],
+  ['spread', 0, '', 1],
+  ['cloud', 0, '', 1],
+  ['napalm', 0, '', 1],
+  ['beams', 0, '', 1],
+  ['refract', 0, '', 1],
+  ['interest', 0, '%', 100],
+  ['interestCap', 0, '', 1],
+  ['bounty', 0, '%', 100],
+  ['tar', 0, '%', 100],
+  ['blast', 0, '', 1],
+  ['blastEvery', 0, 'suf.stabs', 1],
+  ['blades', 0, '', 1],
+  ['orbit', 0, '', 1],
+  ['bolts', 0, '', 1],
+  ['hex', 0, '%', 100],
+  ['hexDur', 1, 'suf.sec', 1],
 ];
-const STAT_FLAGS = [
-  ['aura', 'Slows everything in range'],
-  ['pierceLine', 'Pierces through a line'],
-  ['pierce', 'Ignores armor'],
-  ['corrode', 'Melts armor'],
-];
+const COUNT_KEYS = new Set(['beams', 'blades', 'bolts']); // only worth showing above 1
+const RATE_LABEL = new Set(['spikes', 'quake', 'blade']);
+const STAT_FLAGS = ['aura', 'pierceLine', 'pierce', 'corrode', 'chainDecay'];
+
+const statLabel = (type, key) =>
+  key === 'dmg' && (type === 'flame' || type === 'laser') ? T('stat.dmgSec')
+  : key === 'rate' && RATE_LABEL.has(type) ? T('rate.' + type)
+  : T('stat.' + key);
+// '+%' shows as +25%; suffixes starting with 'suf.' are translated
+const statValue = (v, dec, suf, mul) => (suf === '+%' ? '+' + fmt((v || 0) * mul, dec) + '%'
+  : fmt((v || 0) * mul, dec) + (suf.startsWith('suf.') ? T(suf) : suf));
+// Special abilities a tower always has, plus the ones its stats switch on
+function statFlags(type, s) {
+  const out = STAT_FLAGS.filter(k => s[k]);
+  if ((type === 'sniper' || type === 'arcane') && !out.includes('pierce')) out.push('pierce');
+  if (TOWER_TYPES[type].onRoad) out.push('onRoad');
+  return out;
+}
 
 function statsHTML(type, cur, next) {
-  const continuous = type === 'flame' || type === 'laser';
   let html = '';
-  for (const [key, label0, dec, suf, mul] of STAT_ROWS) {
+  for (const [key, dec, suf, mul] of STAT_ROWS) {
     if (!cur[key] && !(next && next[key])) continue;
-    if (key === 'beams' && cur.beams <= 1 && !(next && next.beams > 1)) continue;
-    const label = key === 'dmg' && continuous ? 'Damage / sec' : label0;
-    const nv = next && next[key] !== cur[key] ? ` <em>→ ${fmt((next[key] || 0) * mul, dec)}${suf}</em>` : '';
-    html += `<li><span>${label}</span><b>${fmt((cur[key] || 0) * mul, dec)}${suf}${nv}</b></li>`;
+    if (COUNT_KEYS.has(key) && cur[key] <= 1 && !(next && next[key] > 1)) continue;
+    const nv = next && next[key] !== cur[key] ? ` <em>→ ${statValue(next[key], dec, suf, mul)}</em>` : '';
+    html += `<li><span>${statLabel(type, key)}</span><b>${statValue(cur[key], dec, suf, mul)}${nv}</b></li>`;
   }
-  for (const [key, text] of STAT_FLAGS) if (cur[key]) html += `<li><span>Special</span><b>${text}</b></li>`;
-  if (type === 'sniper') html += `<li><span>Special</span><b>Ignores armor</b></li>`;
+  for (const f of statFlags(type, cur)) html += `<li><span>${T('stat.special')}</span><b>${T('flag.' + f)}</b></li>`;
   return html;
 }
 
@@ -2614,34 +3418,34 @@ function towerStatsHTML(t) {
   let html = '';
   // This tower's own results come first so they're visible as soon as it's clicked
   if (t.type === 'mine') {
-    html += `<li class="headline"><span>Gold earned</span><b>${fmtNum(t.goldEarned)}</b></li>`;
+    html += `<li class="headline"><span>${T('info.goldEarned')}</span><b>${fmtNum(t.goldEarned)}</b></li>`;
   } else if (t.attacks) {
     const total = Object.values(state.dmgByType).reduce((a, b) => a + b, 0);
-    const share = total >= 1 ? ` <small>(${Math.round(t.dmgDealt / total * 100)}% of all)</small>` : '';
-    html += `<li class="headline"><span>Damage dealt</span><b>${fmtNum(t.dmgDealt)}${share}</b></li>`;
-    html += `<li class="headline sub"><span>Kills</span><b>${t.kills}</b></li>`;
+    const share = total >= 1 ? ` <small>${T('info.share', { n: Math.round(t.dmgDealt / total * 100) })}</small>` : '';
+    html += `<li class="headline"><span>${T('info.dmgDealt')}</span><b>${fmtNum(t.dmgDealt)}${share}</b></li>`;
+    html += `<li class="headline sub"><span>${T('info.kills')}</span><b>${t.kills}</b></li>`;
   }
   html += statsHTML(t.type, cur, next);
   if (t.buffDmg > 0) {
-    const parts = [`+${Math.round(t.buffDmg * 100)}% dmg`];
-    if (t.buffRange) parts.push(`+${Math.round(t.buffRange * 100)}% range`);
-    if (t.buffRate) parts.push(`+${Math.round(t.buffRate * 100)}% rate`);
-    html += `<li><span>Beacon boost</span><b class="boost">${parts.join(', ')}</b></li>`;
+    const parts = [T('boost.dmg', { n: Math.round(t.buffDmg * 100) })];
+    if (t.buffRange) parts.push(T('boost.range', { n: Math.round(t.buffRange * 100) }));
+    if (t.buffRate) parts.push(T('boost.rate', { n: Math.round(t.buffRate * 100) }));
+    html += `<li><span>${T('info.beacon')}</span><b class="boost">${parts.join(', ')}</b></li>`;
   }
   return html;
 }
 
-const towerLabel = t => `${t.def.name} <small>${t.spec ? towerTitle(t) : 'Lv' + (t.level + 1)}</small>`;
+const towerLabel = t => `${towerName(t.type)} <small>${t.spec ? towerTitle(t) : 'Lv' + (t.level + 1)}</small>`;
 
 // One row per tower on the map, strongest first
 function towerDamageRowsHTML() {
   const list = state.towers.filter(t => t.attacks).sort((a, b) => b.dmgDealt - a.dmgDealt);
-  if (!list.length) return '<div class="dm-empty">Build a tower to see its damage here.</div>';
+  if (!list.length) return `<div class="dm-empty">${T('meter.empty')}</div>`;
   const max = Math.max(1, list[0].dmgDealt);
   let html = list.map(t =>
     `<div class="dm-row${t === state.selected ? ' sel' : ''}" data-id="${t.id}"><span class="dm-name">${towerLabel(t)}</span><span class="dm-bar"><i style="width:${(t.dmgDealt / max * 100).toFixed(1)}%;background:${t.def.color}"></i></span><span class="dm-val">${fmtNum(t.dmgDealt)}</span></div>`).join('');
   for (const t of state.towers) {
-    if (t.type === 'mine') html += `<div class="dm-row${t === state.selected ? ' sel' : ''}" data-id="${t.id}"><span class="dm-name">${towerLabel(t)}</span><span class="dm-gold">+${fmtNum(t.goldEarned)} gold</span></div>`;
+    if (t.type === 'mine') html += `<div class="dm-row${t === state.selected ? ' sel' : ''}" data-id="${t.id}"><span class="dm-name">${towerLabel(t)}</span><span class="dm-gold">${T('meter.gold', { n: fmtNum(t.goldEarned) })}</span></div>`;
   }
   return html;
 }
@@ -2651,9 +3455,9 @@ function damageRowsHTML() {
   const entries = Object.entries(state.dmgByType).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]);
   const max = entries.length ? entries[0][1] : 1;
   let html = entries.map(([type, v]) =>
-    `<div class="dm-row"><span class="dm-name">${TOWER_TYPES[type].name}</span><span class="dm-bar"><i style="width:${(v / max * 100).toFixed(1)}%;background:${TOWER_TYPES[type].color}"></i></span><span class="dm-val">${fmtNum(v)}</span></div>`).join('');
-  if (state.mineGold) html += `<div class="dm-row"><span class="dm-name">Gold Mine</span><span class="dm-gold">+${fmtNum(state.mineGold)} gold</span></div>`;
-  return html || '<div class="dm-empty">No damage yet. Start a wave!</div>';
+    `<div class="dm-row"><span class="dm-name">${towerName(type)}</span><span class="dm-bar"><i style="width:${(v / max * 100).toFixed(1)}%;background:${TOWER_TYPES[type].color}"></i></span><span class="dm-val">${fmtNum(v)}</span></div>`).join('');
+  if (state.mineGold) html += `<div class="dm-row"><span class="dm-name">${towerName('mine')}</span><span class="dm-gold">${T('meter.gold', { n: fmtNum(state.mineGold) })}</span></div>`;
+  return html || `<div class="dm-empty">${T('meter.none')}</div>`;
 }
 
 function summaryHTML() {
@@ -2663,68 +3467,68 @@ function summaryHTML() {
   const topMax = top.length ? top[0].dmgDealt : 1;
   const topRows = top.map(t =>
     `<div class="dm-row"><span class="dm-name">${towerLabel(t)}</span><span class="dm-bar"><i style="width:${(t.dmgDealt / topMax * 100).toFixed(1)}%;background:${t.def.color}"></i></span><span class="dm-val">${fmtNum(t.dmgDealt)}</span></div>`).join('');
-  return `<div class="summary"><h4>Damage by tower type</h4>${damageRowsHTML()}
-    ${topRows ? `<h4 style="margin-top:10px">Top towers</h4>${topRows}` : ''}
-    ${mvp && mvp.dmgDealt > 0 ? `<div class="mvp">MVP: <b>${mvp.def.name}</b> (${lvl(mvp)}): ${fmtNum(mvp.dmgDealt)} damage, ${mvp.kills} kills</div>` : ''}</div>`;
+  return `<div class="summary"><h4>${T('sum.byType')}</h4>${damageRowsHTML()}
+    ${topRows ? `<h4 style="margin-top:10px">${T('sum.top')}</h4>${topRows}` : ''}
+    ${mvp && mvp.dmgDealt > 0 ? `<div class="mvp">${T('sum.mvp', { name: towerName(mvp.type), title: lvl(mvp), dmg: fmtNum(mvp.dmgDealt), kills: mvp.kills })}</div>` : ''}</div>`;
 }
 
 let lastMeter = -Infinity;
 function refreshUI() {
-  setText(els.mapName, MAP.def.name);
+  setText(els.mapName, mapName(MAP.index));
   setText(els.gold, state.gold);
   setText(els.lives, state.lives);
   setText(els.wave, `${state.wave} / ${state.endless ? '∞' : state.maxWaves}`);
 
   const spawning = state.spawnQueue.length > 0;
   els.btnWave.disabled = !state.running || state.over || state.paused || spawning || state.wave >= state.maxWaves;
-  setText(els.btnWave, state.wave === 0 ? 'Start Wave 1' : spawning ? 'Wave incoming…' : `Next Wave (${state.wave + 1})`);
+  setText(els.btnWave, state.wave === 0 ? T('btn.startWave') : spawning ? T('btn.incoming') : T('btn.nextWave', { n: state.wave + 1 }));
   els.btnAuto.classList.toggle('on', state.autoWave);
   setText(els.btnSpeed, `${state.speed}×`);
-  setText(els.btnPause, state.paused ? 'Resume' : 'Pause');
-  setText(els.btnMute, Sound.muted ? 'Sound: Off' : 'Sound: On');
+  setText(els.btnPause, state.paused ? T('btn.resume') : T('btn.pause'));
+  setText(els.btnMute, Sound.muted ? T('btn.soundOff') : T('btn.soundOn'));
 
-  for (const [type, { btn, cost }] of Object.entries(shopButtons)) {
+  for (const [type, { btn, cost, name }] of Object.entries(shopButtons)) {
     const d = TOWER_TYPES[type], locked = !isUnlocked(type);
     btn.classList.toggle('locked', locked);
     btn.classList.toggle('cant', !locked && state.gold < d.cost);
     btn.classList.toggle('active', state.build === type);
-    setText(cost, locked ? `🔒 Map ${d.unlock}` : d.cost);
-    setAttr(btn, 'title', locked ? `Unlocks after clearing ${MAPS[d.unlock - 1].name}` : d.desc);
+    setText(name, towerName(type));
+    setText(cost, locked ? T('info.lockedCost', { n: d.unlock }) : d.cost);
+    setAttr(btn, 'title', locked ? T('info.unlockAfter', { map: mapName(d.unlock - 1) }) : towerDesc(type));
   }
 
   const t = state.selected, build = state.build;
   if (t) {
-    setText(els.infoTitle, t.spec ? `${t.def.name}: ${towerTitle(t)}` : `${t.def.name} — Level ${t.level + 1}`);
-    setText(els.infoSub, t.spec ? t.def.specs[t.spec].desc : t.def.desc);
+    setText(els.infoTitle, t.spec ? T('info.titleSpec', { name: towerName(t.type), title: towerTitle(t) }) : T('info.titleLevel', { name: towerName(t.type), n: t.level + 1 }));
+    setText(els.infoSub, t.spec ? specDesc(t.type, t.spec) : towerDesc(t.type));
     setHTML(els.infoStats, towerStatsHTML(t));
     els.infoActions.classList.remove('hidden');
-    els.infoActions.classList.toggle('no-target', !t.attacks);
-    setText(els.btnTarget, `Target: ${TARGET_MODES[t.mode]}`);
+    els.infoActions.classList.toggle('no-target', !t.aims);
+    setText(els.btnTarget, T('btn.target', { m: T('target.' + t.mode) }));
     const cost = t.upgradeCost();
     const choosing = t.level === CHOICE_LEVEL;
     // The upgrade button always keeps its place so Sell never moves under the cursor
-    setText(els.btnUpgrade, cost === null ? 'Max level' : choosing ? 'Pick branch ↓' : t.spec ? `Tier ${ROMAN[tierOf(t)]} (${cost})` : `Upgrade (${cost})`);
+    setText(els.btnUpgrade, cost === null ? T('btn.max') : choosing ? T('btn.pickBranch') : t.spec ? T('btn.tier', { r: ROMAN[tierOf(t)], c: cost }) : T('btn.upgrade', { c: cost }));
     els.btnUpgrade.disabled = choosing || cost === null || state.gold < cost;
     els.specChoice.classList.toggle('hidden', !choosing);
     if (choosing) {
       for (const [key, btn] of [['a', els.btnSpecA], ['b', els.btnSpecB], ['c', els.btnSpecC]]) {
-        const sp = t.def.specs[key];
-        setText(btn.querySelector('b'), `${sp.name} (${cost})`);
-        setText(btn.querySelector('span'), sp.desc);
+        setText(btn.querySelector('b'), T('btn.branch', { name: specName(t.type, key), c: cost }));
+        setText(btn.querySelector('span'), specDesc(t.type, key));
         btn.disabled = state.gold < cost;
       }
     }
-    setText(els.btnSell, `Sell (+${t.sellValue()})`);
+    setText(els.btnSell, T('btn.sell', { v: t.sellValue() }));
   } else if (build) {
     const d = TOWER_TYPES[build];
-    setText(els.infoTitle, `${d.name} — ${d.cost} gold`);
-    setText(els.infoSub, `${d.desc} Click an open tile to build (Shift+click to build more).`);
+    setText(els.infoTitle, T('info.buildTitle', { name: towerName(build), cost: d.cost }));
+    setText(els.infoSub, T(d.onRoad ? 'info.buildRoad' : 'info.buildOpen', { desc: towerDesc(build) }));
     setHTML(els.infoStats, statsHTML(build, statsFor(build, 0, null), null));
     els.infoActions.classList.add('hidden');
     els.specChoice.classList.add('hidden');
   } else {
-    setText(els.infoTitle, 'No tower selected');
-    setText(els.infoSub, 'Pick a tower from the shop and click an open tile to build it. Click a built tower to upgrade it. After level 4 you pick one of three branches, each with three tiers.');
+    setText(els.infoTitle, T('info.none'));
+    setText(els.infoSub, T('info.noneSub'));
     setHTML(els.infoStats, '');
     els.infoActions.classList.add('hidden');
     els.specChoice.classList.add('hidden');
@@ -2735,14 +3539,16 @@ function refreshUI() {
     lastMeter = now;
     setHTML(els.dmgMeter, towerDamageRowsHTML());
     const total = Object.values(state.dmgByType).reduce((a, b) => a + b, 0);
-    setText(els.dmgTotal, total >= 1 ? `total ${fmtNum(total)}` : '');
+    setText(els.dmgTotal, total >= 1 ? T('meter.total', { n: fmtNum(total) }) : '');
   }
 
   const next = state.wave + 1;
-  const roads = PATHS.length > 1 ? ` <span>(split across ${PATHS.length} roads)</span>` : '';
-  setHTML(els.nextWave, next <= state.maxWaves ? `<b>Next wave ${next}:</b> ${waveSummary(next)}${roads}` : '');
+  const roads = PATHS.length > 1 ? ` <span>${T('next.roads', { n: PATHS.length })}</span>` : '';
+  setHTML(els.nextWave, next <= state.maxWaves ? `<b>${T('next.wave', { n: next })}</b> ${waveSummary(next)}${roads}` : '');
 }
 
+// The open overlay's builder, so switching language can draw it again
+let overlayRedraw = null;
 function showOverlay(title, html, buttons) {
   els.overlayTitle.textContent = title;
   els.overlayText.innerHTML = html;
@@ -2756,7 +3562,7 @@ function showOverlay(title, html, buttons) {
   }
   els.overlay.classList.remove('hidden');
 }
-function hideOverlay() { els.overlay.classList.add('hidden'); }
+function hideOverlay() { els.overlay.classList.add('hidden'); overlayRedraw = null; }
 
 // ============================================================
 //  Screens: main menu, map start, results
@@ -2785,18 +3591,20 @@ function renderMenu() {
   els.towerRoster.innerHTML = '';
   for (const [type, d] of Object.entries(TOWER_TYPES)) {
     const locked = !isUnlocked(type);
-    const item = document.createElement('div');
+    const item = document.createElement('button');
     item.className = 'roster-item' + (locked ? ' locked' : '');
-    item.title = locked ? `Unlocks after clearing ${MAPS[d.unlock - 1].name}` : d.desc;
+    item.title = locked ? T('info.unlockAfter', { map: mapName(d.unlock - 1) }) : towerDesc(type);
     item.append(towerIcon(type, 80, locked ? 0 : 3));
     const label = document.createElement('span');
-    label.textContent = locked ? `🔒 Map ${d.unlock}` : d.name;
+    label.textContent = locked ? T('info.lockedCost', { n: d.unlock }) : towerName(type);
     item.append(label);
+    // Each tower opens its page in the guide
+    item.addEventListener('click', () => { Sound.init(); Sound.play('click'); openGuide('towers', type); });
     els.towerRoster.append(item);
   }
 
   els.mapGrid.innerHTML = '';
-  const unlocked = Progress.data.unlocked;
+  const unlocked = Progress.unlockedMaps();
   let totalStars = 0;
   MAPS.forEach((def, i) => {
     const best = Progress.data.best[def.id];
@@ -2809,33 +3617,39 @@ function renderMenu() {
     const cv = document.createElement('canvas');
     cv.width = thumb.width; cv.height = thumb.height;
     cv.getContext('2d').drawImage(thumb, 0, 0);
-    const diff = [1, 2, 3, 4, 5].map(n => (n <= def.difficulty ? '⚔' : '<span class="off">⚔</span>')).join('');
+    // Lands past difficulty 5 add skulls after the five swords
+    const diff = [1, 2, 3, 4, 5].map(n => (n <= def.difficulty ? '⚔' : '<span class="off">⚔</span>')).join('')
+      + '<span class="skull">☠</span>'.repeat(Math.max(0, def.difficulty - 5));
     const bestLine = best && best.stars
       ? `<span class="stars">${starsHTML(best.stars)}</span>`
-      : best && best.wave ? `<span class="best">Best: wave ${best.wave}</span>` : '<span class="best" style="color:var(--muted)">Not played</span>';
-    const reward = Object.values(TOWER_TYPES).find(d => d.unlock === i + 1);
+      : best && best.wave ? `<span class="best">${T('card.best', { n: best.wave })}</span>` : `<span class="best" style="color:var(--muted)">${T('card.notPlayed')}</span>`;
+    const reward = Object.keys(TOWER_TYPES).find(t => TOWER_TYPES[t].unlock === i + 1);
     const earned = Progress.cleared() >= i + 1;
-    const endlessLine = best && best.endless ? `<div class="reward" style="color:#ef9a9a">♾ Endless best: wave ${best.endless}</div>` : '';
-    const rewardLine = reward ? `<div class="reward ${earned ? 'done' : ''}">${earned ? '✓' : '🎁'} Reward: ${reward.name} tower</div>` : '';
+    const endlessLine = best && best.endless ? `<div class="reward" style="color:#ef9a9a">${T('card.endless', { n: best.endless })}</div>` : '';
+    const rewardLine = reward ? `<div class="reward ${earned ? 'done' : ''}">${earned ? '✓' : '🎁'} ${T('card.reward', { name: towerName(reward) })}</div>` : '';
+    const seenBefore = new Set(MAPS.slice(0, i).flatMap(m => m.foes || []));
+    const newFoes = (def.foes || []).filter(f => !seenBefore.has(f));
+    const foeLine = newFoes.length ? `<div class="reward foes">${T('card.newFoes', { list: newFoes.map(enemyName).join(', ') })}</div>` : '';
     card.innerHTML = `
       <div class="body" style="order:2">
-        <div class="row"><span class="title"><span class="num">${i + 1}.</span>${def.name}</span><span class="diff" title="Difficulty">${diff}</span></div>
-        <div class="desc">${def.desc}</div>
-        <div class="row"><span class="meta">${def.cols}×${def.rows} · ${def.paths.length} road${def.paths.length > 1 ? 's' : ''} · ${def.waves} waves</span>${bestLine}</div>
-        ${rewardLine}${endlessLine}
+        <div class="row"><span class="title"><span class="num">${i + 1}.</span>${mapName(i)}</span><span class="diff" title="${T('card.diff')}">${diff}</span></div>
+        <div class="desc">${mapDesc(i)}</div>
+        <div class="row"><span class="meta">${T('card.meta', { c: def.cols, r: def.rows, roads: TN('card.roads', def.paths.length), w: def.waves })}</span>${bestLine}</div>
+        ${foeLine}${rewardLine}${endlessLine}
       </div>
-      ${locked ? `<div class="lock"><b>🔒</b>Clear ${MAPS[i - 1].name} to unlock</div>` : ''}`;
+      ${locked ? `<div class="lock"><b>🔒</b>${T('card.lock', { map: mapName(i - 1) })}</div>` : ''}`;
     card.prepend(cv);
     if (!locked) card.addEventListener('click', () => { Sound.init(); Sound.play('click'); startMap(i); });
     els.mapGrid.appendChild(card);
   });
-  setText(els.menuProgress, `★ ${totalStars} / ${MAPS.length * 3} stars earned`);
+  setText(els.menuProgress, T('menu.stars', { s: totalStars, t: MAPS.length * 3 }) + (Progress.open ? T('menu.open') : ''));
 }
 
 function showMenu() {
   if (state) { state.running = false; state.build = null; state.selected = null; }
   hideOverlay();
   els.app.hidden = true;
+  els.guide.hidden = true;
   els.menu.hidden = false;
   renderMenu();
   window.scrollTo(0, 0);
@@ -2849,17 +3663,21 @@ function startMap(i) {
   els.app.hidden = false;
   hideOverlay();
   lastMeter = -Infinity;
-  state.banner = { text: MAP.def.name, life: 2.5, max: 2.5 };
+  state.banner = { text: mapName(i), life: 2.5, max: 2.5 };
 }
 
 function openPauseMenu() {
   if (!state || state.over) return;
   state.paused = true;
-  showOverlay('Paused', `<p>${MAP.def.name} — wave ${state.wave}</p>${summaryHTML()}`, [
-    { label: 'Resume', primary: true, fn: () => { state.paused = false; hideOverlay(); } },
-    { label: 'Restart', fn: () => startMap(MAP.index) },
-    { label: 'Main menu', fn: showMenu },
-  ]);
+  const draw = () => {
+    showOverlay(T('ov.paused'), `<p>${T('ov.pausedText', { map: mapName(MAP.index), n: state.wave })}</p>${summaryHTML()}`, [
+      { label: T('ov.resume'), primary: true, fn: () => { state.paused = false; hideOverlay(); } },
+      { label: T('ov.restart'), fn: () => startMap(MAP.index) },
+      { label: T('ov.mainMenu'), fn: showMenu },
+    ]);
+    overlayRedraw = draw;
+  };
+  draw();
 }
 
 function gameOver() {
@@ -2868,13 +3686,15 @@ function gameOver() {
   Progress.record(MAP.index, state.clearedWave, false, 0);
   if (state.endless) Progress.recordEndless(MAP.index, state.wave);
   Sound.play('lose');
-  const msg = state.endless
-    ? `<p>Endless mode ended on wave <b>${state.wave}</b> of ${MAP.def.name}.</p>`
-    : `<p>The castle has fallen on wave <b>${state.wave}</b> of ${MAP.def.name}.</p>`;
-  showOverlay(state.endless ? 'Overrun!' : 'Defeat', `${msg}${summaryHTML()}`, [
-    { label: 'Try again', fn: () => startMap(MAP.index), primary: true },
-    { label: 'Main menu', fn: showMenu },
-  ]);
+  const draw = () => {
+    const msg = T(state.endless ? 'ov.endlessEnd' : 'ov.fallen', { n: state.wave, map: mapName(MAP.index) });
+    showOverlay(T(state.endless ? 'ov.overrun' : 'ov.defeat'), `<p>${msg}</p>${summaryHTML()}`, [
+      { label: T('ov.tryAgain'), fn: () => startMap(MAP.index), primary: true },
+      { label: T('ov.mainMenu'), fn: showMenu },
+    ]);
+    overlayRedraw = draw;
+  };
+  draw();
 }
 
 function victory() {
@@ -2885,22 +3705,26 @@ function victory() {
   const before = Progress.cleared();
   Progress.record(MAP.index, state.wave, true, stars);
   const after = Progress.cleared();
-  const newTowers = Object.values(TOWER_TYPES).filter(d => d.unlock > before && d.unlock <= after);
+  const newTowers = Object.keys(TOWER_TYPES).filter(t => TOWER_TYPES[t].unlock > before && TOWER_TYPES[t].unlock <= after);
   Sound.play('win');
-  const hasNext = MAP.index + 1 < MAPS.length;
-  const buttons = [];
-  if (hasNext) buttons.push({ label: `Next: ${MAPS[MAP.index + 1].name}`, primary: true, fn: () => startMap(MAP.index + 1) });
-  buttons.push({ label: 'Endless mode', primary: !hasNext, fn: () => {
-    state.maxWaves = Infinity; state.endless = true; state.over = false; state.lastWaveAt = state.time - 2; hideOverlay();
-  } });
-  buttons.push({ label: 'Main menu', fn: showMenu });
-  showOverlay('Victory!',
-    `<p style="font-size:30px;color:var(--gold);margin:0">${starsHTML(stars)}</p>
-     <p>You held ${MAP.def.name} through all ${state.wave} waves with <b>${state.lives}</b> lives left.</p>
-     ${newTowers.map(d => `<p style="color:#9fd3ff">🎁 New tower unlocked: <b>${d.name}</b>. ${d.desc}</p>`).join('')}
-     ${hasNext ? `<p><b>${MAPS[MAP.index + 1].name}</b> is now unlocked.</p>` : '<p>You have conquered every land!</p>'}
-     ${summaryHTML()}`,
-    buttons);
+  const i = MAP.index, hasNext = i + 1 < MAPS.length, wave = state.wave, lives = state.lives;
+  const draw = () => {
+    const buttons = [];
+    if (hasNext) buttons.push({ label: T('ov.next', { map: mapName(i + 1) }), primary: true, fn: () => startMap(i + 1) });
+    buttons.push({ label: T('ov.endlessMode'), primary: !hasNext, fn: () => {
+      state.maxWaves = Infinity; state.endless = true; state.over = false; state.lastWaveAt = state.time - 2; hideOverlay();
+    } });
+    buttons.push({ label: T('ov.mainMenu'), fn: showMenu });
+    showOverlay(T('ov.victory'),
+      `<p style="font-size:30px;color:var(--gold);margin:0">${starsHTML(stars)}</p>
+       <p>${T('ov.held', { map: mapName(i), n: wave, l: lives })}</p>
+       ${newTowers.map(t => `<p style="color:#9fd3ff">${T('ov.newTower', { name: towerName(t), desc: towerDesc(t) })}</p>`).join('')}
+       <p>${hasNext ? T('ov.unlocked', { map: mapName(i + 1) }) : T('ov.conquered')}</p>
+       ${summaryHTML()}`,
+      buttons);
+    overlayRedraw = draw;
+  };
+  draw();
 }
 
 // ============================================================
@@ -2921,5 +3745,12 @@ function frame(now) {
 }
 
 Progress.load();
+// One URL flag, matched by its hash rather than by name, opens every land for the visit
+const hash32 = s => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+};
+Progress.open = [...new URLSearchParams(location.search).keys()].some(k => hash32(k.toLowerCase()) === 0x3c082034);
 showMenu();
 requestAnimationFrame(frame);
