@@ -148,7 +148,7 @@ function enemyTags(type) {
   if (d.split) tags.push('split');
   if (d.heal) tags.push('heal');
   if (d.ccImmune) tags.push('cc');
-  if (d.armor >= 4) tags.push('armored');
+  if (d.armor >= 3) tags.push('armored');
   if (d.speed >= 80) tags.push('fast');
   return tags;
 }

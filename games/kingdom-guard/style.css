@@ -148,6 +148,9 @@ main { display: flex; gap: 14px; align-items: flex-start; }
 #overlay h2 { margin: 0 0 10px; font-size: 30px; }
 #overlayText { color: var(--muted); margin-bottom: 18px; }
 #overlayText p { margin: 6px 0; }
+/* Victory stars: unearned ones are dimmed, same as on the map cards */
+#overlayText .result-stars { font-size: 30px; color: var(--gold); margin: 0; letter-spacing: 2px; }
+#overlayText .result-stars .off { color: #4a505c; }
 #overlayButtons { display: flex; gap: 10px; justify-content: center; }
 #overlayButtons button { padding: 10px 22px; font-size: 16px; }
 

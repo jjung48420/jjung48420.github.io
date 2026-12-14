@@ -212,7 +212,7 @@ const ENEMY_TYPES = {
   grunt:  { name: 'Grunt',   hp: 32,  speed: 48, reward: 4,   armor: 0, r: 11, color: '#e05d5d', lives: 1 },
   runner: { name: 'Runner',  hp: 20,  speed: 92, reward: 3,   armor: 0, r: 9,  color: '#f0b429', lives: 1 },
   tank:   { name: 'Brute',   hp: 150, speed: 30, reward: 10,  armor: 4, r: 15, color: '#7a8b99', lives: 2 },
-  boss:   { name: 'Warlord', hp: 900, speed: 24, reward: 120, armor: 6, r: 22, color: '#9b59b6', lives: 5 },
+  boss:   { name: 'Warlord', hp: 500, speed: 24, reward: 120, armor: 3, r: 22, color: '#9b59b6', lives: 5 },
   // Newer foes (listed in a map's `foes`). desc is shown the first time each one appears.
   shield: { name: 'Shieldbearer', hp: 70, speed: 40, reward: 8, armor: 2, r: 13, color: '#5c8fd6', lives: 1, shield: 1,
             desc: 'A shield soaks up damage before its health. Poison and fire barely scratch it.' },
@@ -453,7 +453,7 @@ const MAPS = [
   },
   {
     id: 'jungle', name: 'Emerald Jungle', theme: 'jungle', difficulty: 6, seed: 83,
-    cols: 42, rows: 26, waves: 45, gold: 700, lives: 25, hpMul: 3.5, countMul: 1.65, speedMul: 1.15,
+    cols: 42, rows: 26, waves: 45, gold: 700, lives: 25, hpMul: 3.1, countMul: 1.65, speedMul: 1.15,
     foes: ['slime', 'shield', 'shaman', 'golem'],
     desc: 'Two fast trails cross the river to two castles. Stone golems shrug off every slow and stun.',
     paths: [
@@ -464,7 +464,7 @@ const MAPS = [
   },
   {
     id: 'crimson', name: 'Crimson Wastes', theme: 'crimson', difficulty: 7, seed: 89,
-    cols: 44, rows: 26, waves: 45, gold: 750, lives: 25, hpMul: 3.7, countMul: 1.7,
+    cols: 44, rows: 26, waves: 45, gold: 750, lives: 25, hpMul: 3.1, countMul: 1.7,
     foes: ['slime', 'shield', 'shaman', 'golem'],
     desc: 'Three roads cross a blood-red desert. Every kind of foe marches here.',
     paths: [
@@ -476,7 +476,7 @@ const MAPS = [
   },
   {
     id: 'citadel', name: 'The Shadow Citadel', theme: 'citadel', difficulty: 7, seed: 97,
-    cols: 44, rows: 27, waves: 50, gold: 800, lives: 30, hpMul: 4, countMul: 1.75, speedMul: 1.1,
+    cols: 44, rows: 27, waves: 50, gold: 800, lives: 30, hpMul: 3, countMul: 1.75, speedMul: 1.1,
     foes: ['slime', 'shield', 'shaman', 'golem'],
     desc: 'The final fortress. Four portals, four roads and the strongest armies of all.',
     paths: [
@@ -1177,6 +1177,12 @@ class Enemy {
     this.path = PATHS[pathIndex];
     // Map difficulty scales how fast enemies grow, so early waves stay fair on every map
     let hp = def.hp * (1 + (0.22 * n + 0.024 * n * n) * MAP.def.hpMul);
+    // Late ramp: from 40% of the way through a land, health climbs faster than the gold enemies
+    // pay, so a settled defense still gets tested. It peaks at the final wave (×2.6 on a 15-wave
+    // land, ×1.5 on a 50-wave one). Warlords skip it so boss waves stay beatable.
+    const rampFrom = MAP.def.waves * 0.4;
+    const late = Math.min(1, Math.max(0, (wave - rampFrom) / (MAP.def.waves - rampFrom)));
+    if (type !== 'boss') hp *= 1 + (24 / MAP.def.waves) * late * late;
     // Endless: health compounds every wave past the map's last wave
     const extra = Math.max(0, wave - MAP.def.waves);
     hp *= Math.pow(1.11, extra);
@@ -3716,7 +3722,7 @@ function victory() {
     } });
     buttons.push({ label: T('ov.mainMenu'), fn: showMenu });
     showOverlay(T('ov.victory'),
-      `<p style="font-size:30px;color:var(--gold);margin:0">${starsHTML(stars)}</p>
+      `<p class="result-stars">${starsHTML(stars)}</p>
        <p>${T('ov.held', { map: mapName(i), n: wave, l: lives })}</p>
        ${newTowers.map(t => `<p style="color:#9fd3ff">${T('ov.newTower', { name: towerName(t), desc: towerDesc(t) })}</p>`).join('')}
        <p>${hasNext ? T('ov.unlocked', { map: mapName(i + 1) }) : T('ov.conquered')}</p>
